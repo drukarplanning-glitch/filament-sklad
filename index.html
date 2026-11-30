@@ -273,6 +273,7 @@ tfoot td{background:var(--surface-2);font-weight:700;border-top:1px solid var(--
     <a href="#reserves" data-r="reserves"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Резерви</span><span class="cnt" hidden></span></a>
     <a href="#prodstat" data-r="prodstat"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="12" width="3" height="6" rx=".5"/><rect x="10.5" y="6" width="3" height="12" rx=".5"/><rect x="15.5" y="9" width="3" height="9" rx=".5"/></svg><span>Аналітика випуску</span></a>
     <a href="#usage" data-r="usage"><svg class="ico" viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-8"/><path d="M15 7h5v5"/></svg><span>Витрата сировини</span></a>
+    <a href="#moves" data-r="moves"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h12M13 4l3 3-3 3"/><path d="M20 17H8M11 14l-3 3 3 3"/></svg><span>Рух по позиції</span></a>
     <a href="#reports" data-r="reports"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="11" width="3" height="6" rx=".5"/><rect x="11" y="7" width="3" height="10" rx=".5"/><rect x="16" y="9" width="3" height="8" rx=".5"/></svg><span>Звіти</span></a>
     <a href="#history" data-r="history"><svg class="ico" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4M12 8v4l2.5 2.5"/></svg><span>Історія операцій</span></a>
     <a href="#settings" data-r="settings"><svg class="ico" viewBox="0 0 24 24"><path d="M5 6h9M18 6h1M5 12h3M12 12h7M5 18h11M20 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Довідники і доступ</span></a>
@@ -338,7 +339,7 @@ const S = {
   cat:null, xitems:[], docs:[], orders:[], prod:[], members:{}, roles:{}, log:[], buy:{},
   loaded:{cat:false, docs:false}, names:{import:'Імпорт «Склад 2.0»', claude:'Claude (синхронізація)'},
   route:'home', f:{type:'', wh:'', status:'', q:'', from:'', to:''},
-  rep:{preset:'week', from:'', to:'', wh:''}, hf:{who:'', type:'', q:'', from:'', to:''}, sf:{kind:'', zero:false, wh:''},
+  rep:{preset:'week', from:'', to:'', wh:''}, hf:{who:'', type:'', q:'', from:'', to:''}, sf:{kind:'', zero:false, wh:''}, mv:{item:'', wh:'', from:'', to:''},
   ed:null, eng:null,
 };
 const itemsById = () => S._items || {};
@@ -438,7 +439,7 @@ function collectIds() { const s = new Set(); for (const d of S.docs) { s.add(d.c
 const ADMIN_ROUTES = ['settings'];
 const BUY_ROLES = ['buyer', 'admin', 'ops', 'planner'];
 const canBuy = () => BUY_ROLES.includes(myRole());
-const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'usage', 'reports', 'history', 'settings'];
+const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'usage', 'moves', 'reports', 'history', 'settings'];
 function route() { const h = (location.hash || '').slice(1); S.route = ROUTES.includes(h) ? h : 'home'; render(); }
 window.addEventListener('hashchange', route);
 
@@ -456,7 +457,7 @@ function render() {
   if (S.profilesLoaded && myRole() === 'new') { v.innerHTML = `<div class="empty"><b>Акаунт очікує підтвердження</b><span>Адміністратор має призначити вам роль у «Довідники і доступ». Після цього сторінка відкриється сама.</span>${myFio() ? '' : `<div class="frow" style="justify-content:center;margin-top:12px"><input id="myfio" placeholder="Ваше ПІБ" style="min-width:240px"><button class="primary" data-act="saveFio">Зберегти ПІБ</button></div>`}</div>`; return; }
   if (!S.loaded.cat || !S.loaded.docs) { v.innerHTML = `<div class="empty"><b>Завантаження складу…</b><span>Документи, залишки та історія підтягуються з бази.</span></div>`; return; }
   if (!S.cat) { v.innerHTML = `<div class="empty"><b>Довідники ще не заповнені</b><span>Запустіть у Supabase файл 02_data.sql — він заповнить каталог, склади й історію.</span></div>`; return; }
-  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, usage:vUsage, reports:vReports, history:vHistory, settings:vSettings}[S.route];
+  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, usage:vUsage, moves:vMoves, reports:vReports, history:vHistory, settings:vSettings}[S.route];
   v.innerHTML = fn();
   resolveNames(collectIds());
 }
@@ -555,7 +556,7 @@ function vStock() {
     if (i.kind !== lastKind) { rows += `<tr class="grp"><td colspan="${whs.length + (many ? 4 : 3)}">${esc(KINDS[i.kind] || i.kind)}</td></tr>`; lastKind = i.kind; }
     let tot = 0;
     const cells = whs.map(w => { const q = st[w.id][i.id] || 0; tot += q; return `<td class="r num ${q < -0.001 ? 'neg' : Math.abs(q) < 0.001 ? 'zero' : ''}">${Math.abs(q) < 0.001 ? '·' : fmtN(q)}</td>`; }).join('');
-    rows += `<tr><td class="num muted">${esc(i.sku || '')}</td><td>${esc(i.name)}</td><td class="muted">${esc(i.unit)}</td>${cells}${many ? `<td class="r num"><b>${fmtN(tot)}</b></td>` : ''}${anyRes ? `<td class="r num">${rsv[i.id] ? `<span title="У резерві під клієнтів">🔒 ${fmtN(rsv[i.id])}</span><div class="note">вільно ${fmtN(tot - rsv[i.id])}</div>` : ''}</td>` : ''}</tr>`;
+    rows += `<tr><td class="num muted">${esc(i.sku || '')}</td><td><a href="#moves" data-act="mvItem" data-id="${esc(i.id)}" data-wh="${esc(S.sf.wh || '')}" title="Рух по позиції">${esc(i.name)}</a></td><td class="muted">${esc(i.unit)}</td>${cells}${many ? `<td class="r num"><b>${fmtN(tot)}</b></td>` : ''}${anyRes ? `<td class="r num">${rsv[i.id] ? `<span title="У резерві під клієнтів">🔒 ${fmtN(rsv[i.id])}</span><div class="note">вільно ${fmtN(tot - rsv[i.id])}</div>` : ''}</td>` : ''}</tr>`;
   }
   const c = S.sf.wh ? lastCount(S.sf.wh) : null;
   const kinds = `<label>Група<select id="sf_kind" data-sf="kind"><option value="">Усі групи</option>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${S.sf.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
@@ -563,6 +564,68 @@ function vStock() {
   return head('Залишки', `Облікові залишки за проведеними документами. Після кожного переобліку облік вирівнюється до факту.${c ? ` Останній переоблік «${esc(wName(S.sf.wh))}»: ${fmtD(c.date)}.` : ''}`, `<button data-act="exportStock">Excel</button>`)
    + `<div class="frow">${whSel}${kinds}<label style="display:flex;gap:6px;align-items:center;flex-direction:row"><input type="checkbox" id="sf_zero" data-sf="zero" ${S.sf.zero ? 'checked' : ''}> показати нульові</label></div>`
    + `<div class="tbl-wrap"><table><thead><tr><th>Артикул</th><th>Товар</th><th>Од.</th>${whs.map(w => `<th class="r">${esc(w.name)}</th>`).join('')}${many ? '<th class="r">Разом</th>' : ''}${anyRes ? '<th class="r">У резерві</th>' : ''}</tr></thead><tbody>${rows || `<tr><td colspan="${whs.length + 4}" class="empty">Немає залишків за фільтром</td></tr>`}</tbody></table></div>`;
+}
+
+/* ---------- рух по позиції (картка товару) ---------- */
+function mvDefaults() { if (!S.mv.from && !S.mv._init) { S.mv._init = true; S.mv.from = today().slice(0, 8) + '01'; S.mv.to = today(); } if (myWh()) S.mv.wh = myWh(); }
+function mvDesc(e) {
+  const d = e.doc;
+  switch (e.cat) {
+    case 'tout': return '→ ' + wName(d.wh_to) + (d.status === 'transit' ? ' (в дорозі)' : '');
+    case 'tin': return '← ' + wName(d.wh);
+    case 'adj': return `облік ${fmtN(e.after - e.q)} → факт ${fmtN(e.after)}`;
+    case 'use': return 'на виробництво';
+    case 'prod': return e.item === 'nf_kg' || e.item === 'brak_kg' ? 'з лінії' : (d.wh_to && d.wh_to !== d.wh ? 'з ' + wName(d.wh) : 'з лінії');
+    case 'cin': case 'cout': return 'переведення товару';
+    default: return d.party || d.reason || d.note || '';
+  }
+}
+function movesData() {
+  mvDefaults(); const {item, wh, from, to} = S.mv; if (!item) return null;
+  const ev = engine().ev.filter(e => e.item === item && (!wh || e.wh === wh));
+  let open = 0, run = 0; const rows = [];
+  const lastBy = {}; // залишок по кожному складу (для «усі склади»)
+  for (const e of ev) {
+    const day = e.k.slice(0, 10);
+    lastBy[e.wh] = e.after; run = Object.values(lastBy).reduce((a, b) => a + b, 0);
+    if (from && day < from) { open = run; continue; }
+    if (to && day > to) break;
+    if (Math.abs(e.q) < 1e-9) continue;
+    rows.push({e, bal: run});
+  }
+  const inc = rows.reduce((a, r) => a + Math.max(0, r.e.q), 0), out = rows.reduce((a, r) => a + Math.max(0, -r.e.q), 0);
+  return {rows, open, inc, out, close: open + inc - out};
+}
+function vMoves() {
+  mvDefaults(); const m = S.mv; const its = allItems().filter(i => i.active !== false || i.id === m.item).slice().sort((a, b) => a.sort - b.sort);
+  const byKind = {}; for (const i of its) (byKind[i.kind] ||= []).push(i);
+  const itemSel = `<label style="flex:1 1 280px">Позиція<select data-mv="item"><option value="">— оберіть товар —</option>${Object.entries(byKind).map(([k, l]) => `<optgroup label="${esc(KINDS[k] || k)}">${l.map(i => `<option value="${esc(i.id)}" ${m.item === i.id ? 'selected' : ''}>${esc((i.sku ? i.sku + ' · ' : '') + i.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
+  const presets = [['month', 'Цей місяць'], ['pmonth', 'Минулий місяць'], ['quarter', 'Цей квартал'], ['all', 'Весь час']];
+  const filters = `<div class="frow">${itemSel}<label>Склад<select data-mv="wh">${whOpts(m.wh, 'Усі склади', false)}</select></label>
+    <label>З<input type="date" data-mv="from" value="${m.from}"></label><label>По<input type="date" data-mv="to" value="${m.to}"></label>
+    <div class="subtabs">${presets.map(([k, v]) => `<button data-act="mvPeriod" data-p="${k}">${v}</button>`).join('')}</div></div>`;
+  const hd = head('Рух по позиції', 'Картка товару: залишок на початок періоду, кожен проведений документ із приходом і розходом та залишок після нього. Натисніть рядок, щоб відкрити документ. Назва товару в «Залишках» теж веде сюди.', m.item ? `<button data-act="exportMoves">Excel</button>` : '');
+  if (!m.item) return hd + filters + `<div class="empty"><b>Оберіть позицію</b><span>Або натисніть назву товару у вкладці «Залишки».</span></div>`;
+  const D = movesData(), u = esc(iUnit(m.item)), all = !m.wh;
+  const body = D.rows.map(({e, bal}) => { const d = e.doc;
+    return `<tr class="click" data-act="open" data-id="${d.id}"><td>${fmtD(e.k.slice(0, 10))}</td><td><span class="chip t-${d.type}">${esc(TYPES[d.type]?.short || d.type)}</span> <span class="num">${esc(d.no || '')}</span></td><td class="muted">${esc(CAT[e.cat] || e.cat)}</td>${all ? `<td>${esc(wName(e.wh))}</td>` : ''}<td class="wrap">${esc(mvDesc(e))}</td>
+      <td class="r num">${e.q > 0 ? fmtN(e.q) : ''}</td><td class="r num">${e.q < 0 ? fmtN(-e.q) : ''}</td><td class="r num"><b class="${bal < -0.001 ? 'neg' : ''}">${fmtN(bal)}</b></td><td class="muted">${esc(uName(d.posted_by || d.updated_by || d.created_by))}</td></tr>`; }).join('');
+  const span = all ? 5 : 4;
+  return hd + filters
+   + `<div class="frow"><span class="chip">На початок: <b>${fmtN(D.open)}</b> ${u}</span><span class="chip">Прихід: <b>${fmtN(D.inc)}</b></span><span class="chip">Розхід: <b>${fmtN(D.out)}</b></span><span class="chip">На кінець: <b>${fmtN(D.close)}</b> ${u}</span><span class="note">${D.rows.length} рух(ів)${all ? ' · по всіх складах; переміщення між складами показані двома рядками' : ''}</span></div>`
+   + `<div class="tbl-wrap"><table><thead><tr><th>Дата</th><th>Документ</th><th>Операція</th>${all ? '<th>Склад</th>' : ''}<th>Контрагент / звідки-куди</th><th class="r">Прихід</th><th class="r">Розхід</th><th class="r">Залишок</th><th>Хто</th></tr></thead><tbody>
+     <tr class="grp"><td colspan="${span}">Залишок на ${m.from ? fmtD(m.from) : 'початок'}</td><td></td><td></td><td class="r num"><b>${fmtN(D.open)}</b></td><td></td></tr>
+     ${body || `<tr><td colspan="${span + 4}" class="empty">За період руху немає</td></tr>`}
+     <tr class="grp"><td colspan="${span}">Разом за період / залишок на ${m.to ? fmtD(m.to) : 'сьогодні'}</td><td class="r num">${fmtN(D.inc)}</td><td class="r num">${fmtN(D.out)}</td><td class="r num"><b>${fmtN(D.close)}</b></td><td></td></tr></tbody></table></div>`;
+}
+function exportMoves() {
+  const D = movesData(); if (!D) return; const m = S.mv, all = !m.wh;
+  const rows = [[`Рух по позиції: ${iName(m.item)} (${iUnit(m.item)})`], [`Склад: ${m.wh ? wName(m.wh) : 'усі'} · період ${m.from ? fmtD(m.from) : '…'} — ${m.to ? fmtD(m.to) : '…'}`], [],
+    ['Дата', 'Документ', '№', 'Операція', ...(all ? ['Склад'] : []), 'Контрагент / звідки-куди', 'Прихід', 'Розхід', 'Залишок', 'Хто'],
+    ['Залишок на початок', '', '', '', ...(all ? [''] : []), '', '', '', Math.round(D.open * 1000) / 1000, '']];
+  for (const {e, bal} of D.rows) rows.push([fmtD(e.k.slice(0, 10)), TYPES[e.doc.type]?.name || e.doc.type, e.doc.no || '', CAT[e.cat] || e.cat, ...(all ? [wName(e.wh)] : []), mvDesc(e), e.q > 0 ? Math.round(e.q * 1000) / 1000 : '', e.q < 0 ? Math.round(-e.q * 1000) / 1000 : '', Math.round(bal * 1000) / 1000, uName(e.doc.posted_by || e.doc.updated_by || e.doc.created_by)]);
+  rows.push(['Разом / на кінець', '', '', '', ...(all ? [''] : []), '', Math.round(D.inc * 1000) / 1000, Math.round(D.out * 1000) / 1000, Math.round(D.close * 1000) / 1000, '']);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, sheet(rows, [11, 22, 10, 16, ...(all ? [18] : []), 30, 10, 10, 11, 20]), 'Рух'); saveXlsx(wb, `Рух_${iName(m.item).replace(/[\\/:*?"<>|]/g, '_')}_${today()}.xlsx`);
 }
 
 /* ---------- docs list ---------- */
@@ -1865,6 +1928,9 @@ document.addEventListener('click', async ev => {
     case 'exportDoc': exportDoc(E.d); break;
     case 'exportReport': exportReport(); break;
     case 'exportStock': exportStock(); break;
+    case 'exportMoves': exportMoves(); break;
+    case 'mvItem': ev.preventDefault(); S.mv.item = el.dataset.id; if (el.dataset.wh != null) S.mv.wh = el.dataset.wh; location.hash = 'moves'; break;
+    case 'mvPeriod': { const [a, b] = el.dataset.p === 'all' ? ['', ''] : periodOf(el.dataset.p); S.mv.from = a; S.mv.to = b; render(); break; }
     case 'exportHistory': exportHistory(); break;
     case 'addItem': S.addItem = true; render(); break;
     case 'cancelItem': S.addItem = false; render(); break;
@@ -1924,6 +1990,7 @@ document.addEventListener('change', async ev => {
   if (el.dataset.f && el.dataset.f !== 'q') { S.f[el.dataset.f] = el.value; render(); }
   if (el.dataset.hf && el.dataset.hf !== 'q') { S.hf[el.dataset.hf] = el.value; render(); }
   if (el.dataset.psf) { (S.ps ||= {})[el.dataset.psf] = el.value; render(); }
+  if (el.dataset.mv) { S.mv[el.dataset.mv] = el.value; render(); }
   if (el.dataset.sf) { S.sf[el.dataset.sf] = el.type === 'checkbox' ? el.checked : el.value; render(); }
   if (el.dataset.rep) { S.rep[el.dataset.rep] = el.value; if (el.dataset.rep !== 'wh') S.rep.preset = 'custom'; render(); }
   if (el.dataset.myfio) await saveFio(el.value);
