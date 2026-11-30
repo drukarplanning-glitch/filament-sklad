@@ -471,7 +471,7 @@ function badges() {
   if (!S.cat) return;
   set('expected', S.docs.filter(d => d.type === 'expected' && d.status === 'expected' && d.date < today()).length);   // лише прострочені
   set('transit', S.docs.filter(d => d.type === 'transfer' && d.status === 'transit' && stuckTransit(d)).length);        // лише понад 3 дні в дорозі
-  set('production', 0); set('count', 0); set('home', 0); set('reserves', activeRes().filter(r => r.until && r.until < today()).length);   // лише прострочені резерви
+  set('production', 0); set('count', 0); set('home', 0); set('reserves', activeRes().filter(r => (r.until && r.until < today()) || resShort(r)).length);   // прострочені або не забезпечені
   if (canBuy()) set('buy', buyRequests().length);
 }
 function head(title, sub, right = '') { return `<div class="page-head"><div class="ttl"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="right">${right}</div></div>`; }
@@ -988,11 +988,13 @@ function vUsage() {
   return head('Витрата сировини', 'Дві окремі цифри на добу. «За картками» — скільки списали документи випуску за останні 14 днів (норма з картки × випуск + НФ і брак); від переобліків не залежить. «Фактично» — скільки реально витратили між двома останніми переобліками: було + надійшло − відправлено − стало. Старіші переобліки не враховуються.', `<button class="primary" data-act="exportUsage">Excel</button>`) + body;
 }
 function vReserves() {
-  const act = activeRes().sort((a, b) => (a.until || '9999') < (b.until || '9999') ? -1 : 1);
+  const act = activeRes().sort((a, b) => (a.until || '9999') < (b.until || '9999') ? -1 : 1); const cov = resCover();
+  const shortN = act.filter(r => Object.values(cov[r.id] || {}).some(x => x.cover < x.qty - 1e-9)).length;
   const done = S.docs.filter(d => d.type === 'reserve' && (resShipped(d) || d.status === 'cancelled')).sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1).slice(0, 20);
-  const row = (d, st) => `<tr class="clickable" data-act="open" data-id="${d.id}"><td class="num">${esc(d.no)}</td><td><b>${esc(d.party || '—')}</b></td><td>${esc(wName(d.wh))}</td><td>${(d.lines || []).filter(l => l.item).map(l => `${esc(iName(l.item))} <span class="num">${fmtN(l.qty)}</span>`).join('<br>')}</td><td class="num ${d.until && d.until < today() && st === 'act' ? 'cell-bad' : ''}">${d.until ? fmtD(d.until) : '—'}${d.until && d.until < today() && st === 'act' ? ' · прострочено' : ''}</td><td>${esc(d.fio_resp || uName(d.created_by) || '')}</td><td>${st === 'act' ? '<span class="pill acc">🔒 У резерві</span>' : resShipped(d) ? '<span class="pill ok">Відвантажено</span>' : '<span class="pill">Знято</span>'}</td></tr>`;
+  const row = (d, st) => `<tr class="clickable" data-act="open" data-id="${d.id}"><td class="num">${esc(d.no)}</td><td><b>${esc(d.party || '—')}</b></td><td>${esc(wName(d.wh))}</td><td>${(d.lines || []).filter(l => l.item).map(l => { const c = st === 'act' ? cov[d.id]?.[l.item] : null; const lf = resQty(d, l.item), sh = (num(l.qty) || 0) - lf; return `${esc(iName(l.item))} <span class="num">${fmtN(st === 'act' ? lf : l.qty)}</span>${st === 'act' && sh > 1e-9 ? ` <span class="note">(з ${fmtN(l.qty)}, відвантажено ${fmtN(sh)})</span>` : ''}${c && c.cover < c.qty - 1e-9 ? ` <span class="cell-bad" title="Частину зарезервованого вже використали або відвантажили іншим">є ${fmtN(c.cover)}, не вистачає ${fmtN(c.qty - c.cover)}</span>` : ''}`; }).join('<br>')}</td><td class="num ${d.until && d.until < today() && st === 'act' ? 'cell-bad' : ''}">${d.until ? fmtD(d.until) : '—'}${d.until && d.until < today() && st === 'act' ? ' · прострочено' : ''}</td><td>${esc(d.fio_resp || uName(d.created_by) || '')}</td><td>${st === 'act' ? '<span class="pill acc">🔒 У резерві</span>' : resShipped(d) ? '<span class="pill ok">Відвантажено</span>' : '<span class="pill">Знято</span>'}</td></tr>`;
   const th = '<thead><tr><th>№</th><th>Замовник</th><th>Склад</th><th>Товар, кількість</th><th>Резерв до</th><th>Хто</th><th>Стан</th></tr></thead>';
-  return head('Резерви під клієнтів', 'Товар, відкладений під конкретного замовника. Залишок на складі не змінюється, але зарезервоване не вважається вільним — ні тут, ні в Плані. Відвантажити — відкрийте резерв і натисніть «Відвантажити клієнту». Зняти — «Скасувати документ».', newBtns(['reserve']))
+  return head('Резерви під клієнтів', 'Товар, відкладений під конкретного замовника. Залишок на складі не змінюється, але зарезервоване не вважається вільним — ні тут, ні в Плані. Резерв зменшується будь-якою проведеною накладною цьому замовнику з того ж складу (або кнопкою «Відвантажити клієнту» в резерві); коли відвантажено все — резерв закривається сам. Зняти вручну — «Скасувати документ».', newBtns(['reserve']))
+   + (shortN ? `<div class="alert bad"><span class="grow"><b>Резерви не забезпечені: ${shortN}.</b> Зарезервований товар частково використали чи відвантажили іншим — на складі його менше, ніж у резерві. Довиробіть або зменшіть резерв.</span></div>` : '')
    + `<div class="tbl-wrap"><table>${th}<tbody>${act.map(d => row(d, 'act')).join('') || '<tr><td colspan="7" class="empty">Активних резервів немає</td></tr>'}</tbody></table></div>`
    + (done.length ? `<div class="sec-head"><h3>Закриті (останні 20)</h3></div><div class="tbl-wrap"><table>${th}<tbody>${done.map(d => row(d, 'done')).join('')}</tbody></table></div>` : '');
 }
@@ -1376,9 +1378,38 @@ function itemOptions(sel, kinds, allowNew) {
   for (const i of it) { if (i.kind !== g) { if (g) out += '</optgroup>'; out += `<optgroup label="${esc(KINDS[i.kind] || i.kind)}">`; g = i.kind; } out += `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.name)}</option>`; }
   return out + (g ? '</optgroup>' : '') + (allowNew ? `<option value="__new__" ${sel === '__new__' ? 'selected' : ''}>✎ Вписати нову назву…</option>` : '');
 }
-const resShipped = r => S.docs.some(x => x.type === 'shipment' && x.reserve_id === r.id && x.status === 'posted');
+// назва контрагента без «ТОВ/ФОП…», лапок і регістру — щоб «ТОВ "СтримТехно"» = «стримтехно»
+const normP = x => (' ' + String(x || '').toLowerCase().replace(/["«»'`’.,]/g, ' ') + ' ').replace(/\s(тов|фоп|пп|прат|ат|пат)(?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
+const sameParty = (a, b) => { const x = normP(a), y = normP(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
+// скільки лишилось у кожному резерві: проведені накладні тому самому замовнику списують резерв (старіші резерви — першими)
+function resLeft() {
+  if (S._resL && S._resL.docs === S.docs) return S._resL.m;
+  const res = S.docs.filter(d => d.type === 'reserve' && d.status === 'posted').sort((a, b) => key(a.date, a.posted_at) < key(b.date, b.posted_at) ? -1 : 1);
+  const m = new Map(); for (const r of res) { const o = {}; for (const l of r.lines || []) if (l.item) o[l.item] = (o[l.item] || 0) + (num(l.qty) || 0); m.set(r.id, o); }
+  const ships = S.docs.filter(d => d.type === 'shipment' && d.status === 'posted').sort((a, b) => key(a.date, a.posted_at) < key(b.date, b.posted_at) ? -1 : 1);
+  for (const sh of ships) {
+    const ks = key(sh.date, sh.posted_at);
+    const cand = res.filter(r => r.id === sh.reserve_id || (sameParty(r.party, sh.party) && key(r.date, r.posted_at) <= ks)).sort((a, b) => (b.id === sh.reserve_id) - (a.id === sh.reserve_id));
+    if (!cand.length) continue;
+    for (const l of sh.lines || []) { let q = num(l.qty) || 0; const wh = l.wh || sh.wh;
+      for (const r of cand) { if (q <= 1e-9) break; if (r.wh !== wh) continue; const o = m.get(r.id); const t = Math.min(q, o[l.item] || 0); if (t > 0) { o[l.item] -= t; q -= t; } } }
+  }
+  S._resL = {docs:S.docs, m}; return m;
+}
+const resShipped = r => { const o = resLeft().get(r.id); return !!o && Object.values(o).every(v => v <= 1e-9); };
 const activeRes = () => S.docs.filter(d => d.type === 'reserve' && d.status === 'posted' && !resShipped(d));
-function resOf(wh) { const m = {}; for (const r of activeRes()) if (!wh || r.wh === wh) for (const l of r.lines || []) if (l.item) m[l.item] = (m[l.item] || 0) + (num(l.qty) || 0); return m; }
+const resQty = (r, item) => resLeft().get(r.id)?.[item] ?? 0;
+// забезпеченість резервів: старші резерви забезпечуються першими з фактичного залишку
+function resCover() {
+  const left = {}, out = {};
+  for (const r of activeRes().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : (a.created_at || '') < (b.created_at || '') ? -1 : 1)) {
+    const st = stockOf(r.wh); out[r.id] = {};
+    for (const l of r.lines || []) { if (!l.item) continue; const k = r.wh + '|' + l.item; if (left[k] == null) left[k] = Math.max(0, st[l.item] || 0); const q = resQty(r, l.item), c = Math.min(q, left[k]); left[k] -= c; out[r.id][l.item] = {qty:q, cover:c}; }
+  }
+  return out;
+}
+const resShort = r => Object.values(resCover()[r.id] || {}).some(x => x.cover < x.qty - 1e-9);
+function resOf(wh) { const m = {}; for (const r of activeRes()) if (!wh || r.wh === wh) for (const item of Object.keys(resLeft().get(r.id) || {})) m[item] = (m[item] || 0) + resQty(r, item); return m; }
 function partyList() { const s = new Set(S.cat.parties || []); for (const d of S.docs) if (d.party) s.add(d.party); for (const o of S.orders) if (o.customer) s.add(o.customer); return [...s].sort((a, b) => a.localeCompare(b, 'uk')); }
 
 function renderDrawer() {
@@ -1439,6 +1470,13 @@ function renderDrawer() {
     const showDoc = d.type === 'receipt';
     const lineWh = d.type === 'shipment';
     const showSt = ['shipment', 'transfer', 'writeoff', 'reserve'].includes(d.type);
+    if (['shipment', 'transfer', 'writeoff', 'convert'].includes(d.type) && d.status === 'draft') {
+      const warn = [];
+      for (const r of activeRes()) { if (r.id === d.reserve_id || (d.type === 'shipment' && sameParty(r.party, d.party))) continue;
+        for (const rl of r.lines || []) { const out = [...(d.lines || []), ...(d.type === 'convert' ? d.wo || [] : [])].filter(l => l.item === rl.item && (l.wh || d.wh) === r.wh).reduce((s0, l) => s0 + (num(l.qty) || 0), 0); if (!out) continue;
+          const st = stockOf(r.wh)[rl.item] || 0, rsv = resOf(r.wh)[rl.item] || 0; if (st - out < rsv - 1e-9) warn.push(`«${iName(rl.item)}» на «${wName(r.wh)}»: ${fmtN(resQty(r, rl.item))} шт у резерві під <b>${esc(r.party || '—')}</b> (${esc(r.no)}) — після цього документа резерв буде забезпечений лише на ${fmtN(Math.max(0, resQty(r, rl.item) - (rsv - Math.max(0, st - out))))} шт`); } }
+      if (warn.length) hdr += `<div class="alert" style="grid-column:1/-1"><span class="grow">🔒 ${warn.join('<br>')}</span></div>`;
+    }
     const allowNew = ['receipt', 'expected'].includes(d.type);
     const ord = d.type === 'shipment' && d.order_id ? S.orders.find(o => o.id === d.order_id) : null;
     const ordLines = ord ? (ord.lines || []) : null;
@@ -1758,7 +1796,7 @@ document.addEventListener('click', async ev => {
     case 'delLine': E.d.lines.splice(+el.dataset.li, 1); renderDrawer(); break;
     case 'exportProdStat': exportProdStat(); break;
     case 'psPreset': { const v = el.dataset.v, t = today(); S.ps = {to:t, from: v === 'month' ? t.slice(0, 8) + '01' : v === 'start' ? PROD_START : addDays(t, -(Number(v) - 1))}; render(); break; }
-    case 'resShip': { const r = E?.d; if (!r) break; openNew('shipment', {wh:r.wh}); if (!S.ed) break; const n = S.ed.d; n.party = r.party; n.reserve_id = r.id; n.note = `Резерв ${r.no}`; n.lines = (r.lines || []).filter(l => l.item && num(l.qty) > 0).map(l => ({item:l.item, qty:num(l.qty), wh:r.wh})); renderDrawer(); break; }
+    case 'resShip': { const r = E?.d; if (!r) break; openNew('shipment', {wh:r.wh}); if (!S.ed) break; const n = S.ed.d; n.party = r.party; n.reserve_id = r.id; n.note = `Резерв ${r.no}`; n.lines = (r.lines || []).filter(l => l.item && resQty(r, l.item) > 0).map(l => ({item:l.item, qty:resQty(r, l.item), wh:r.wh})); renderDrawer(); break; }
     case 'buySrc': S.buySrc = el.dataset.v === 'fact' ? 'fact' : 'norm'; try { localStorage.setItem('buySrc', S.buySrc); } catch (e) {} S._buyR = null; render(); break;
     case 'addWo': (E.d.wo ||= []).push({item:'', qty:null}); renderDrawer(); break;
     case 'delWo': E.d.wo.splice(+el.dataset.li, 1); renderDrawer(); break;
