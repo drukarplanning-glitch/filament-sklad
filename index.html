@@ -121,6 +121,7 @@ main>*{min-width:0}
 .chip.t-receipt,.chip.t-expected{background:var(--ok-soft);color:var(--ok)}
 .chip.t-shipment{background:var(--bad-soft);color:var(--bad)}
 .chip.t-transfer{background:var(--in-soft);color:var(--in)}
+.chip.t-reserve{background:#efedff;color:#5b3fd1}
 .chip.t-convert{background:var(--accent-soft);color:var(--accent)}
 .chip.t-production{background:var(--accent-soft);color:var(--accent)}
 .chip.t-count{background:var(--warn-soft);color:var(--warn)}
@@ -269,6 +270,7 @@ tfoot td{background:var(--surface-2);font-weight:700;border-top:1px solid var(--
     <a href="#count" data-r="count"><svg class="ico" viewBox="0 0 24 24"><path d="M5 5h14v15H5z"/><path d="m8.5 10 1.5 1.5 3-3M8.5 15.5h7"/></svg><span>Переоблік</span><span class="cnt" hidden></span></a>
     <a href="#buy" data-r="buy" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M4 5h2l2 10h10l2-7H7"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg><span>Закупівлі</span><span class="cnt" hidden></span></a>
     <div class="nav-grp">Аналіз</div>
+    <a href="#reserves" data-r="reserves"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Резерви</span><span class="cnt" hidden></span></a>
     <a href="#prodstat" data-r="prodstat"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="12" width="3" height="6" rx=".5"/><rect x="10.5" y="6" width="3" height="12" rx=".5"/><rect x="15.5" y="9" width="3" height="9" rx=".5"/></svg><span>Аналітика випуску</span></a>
     <a href="#usage" data-r="usage"><svg class="ico" viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-8"/><path d="M15 7h5v5"/></svg><span>Витрата сировини</span></a>
     <a href="#reports" data-r="reports"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="11" width="3" height="6" rx=".5"/><rect x="11" y="7" width="3" height="10" rx=".5"/><rect x="16" y="9" width="3" height="8" rx=".5"/></svg><span>Звіти</span></a>
@@ -316,16 +318,17 @@ const TYPES = {
   writeoff:   {name:'Акт списання', short:'Списання', pfx:'СП', verb:'Списання'},
   count:      {name:'Акт переобліку', short:'Переоблік', pfx:'ПО', verb:'Переоблік'},
   convert:    {name:'Переведення товару', short:'Переведення', pfx:'ПТ', verb:'Переведення товару'},
+  reserve:    {name:'Резерв під клієнта', short:'Резерв', pfx:'РЗ', verb:'Резерв під клієнта'},
 };
 const STATUS = {draft:'Чернетка', posted:'Проведено', transit:'В дорозі', done:'Прийнято', expected:'Очікується', received:'Отримано', cancelled:'Скасовано'};
 const KINDS = {granule:'Гранула', additive:'Барвники', packaging:'Пакування', product:'Готова продукція', defect:'Брак і НФ', other:'Інше'};
 const SKU_PFX = {granule:'GR', additive:'BR', packaging:'UP', product:'GP', defect:'BK', other:'IN'};
-const FIO = {receipt:[['fio_from', 'Здав (ПІБ / водій)'], ['fio_recv', 'Прийняв (ПІБ)']], shipment:[['fio_out', 'Відпустив (ПІБ)'], ['fio_recv', 'Отримав (ПІБ / водій)']], transfer:[['fio_out', 'Відправив (ПІБ)'], ['fio_recv', 'Прийняв (ПІБ)']], production:[['fio_out', 'Здав (ПІБ)']], writeoff:[['fio_resp', 'Відповідальний (ПІБ)']], count:[['fio_resp', 'Відповідальний (ПІБ)'], ['fio_comm', 'Комісія (ПІБ)']], convert:[['fio_resp', 'Відповідальний (ПІБ)']], expected:[]};
-const OWN_FIO = {receipt:'fio_recv', shipment:'fio_out', transfer:'fio_out', production:'fio_out', writeoff:'fio_resp', count:'fio_resp', convert:'fio_resp'};
+const FIO = {receipt:[['fio_from', 'Здав (ПІБ / водій)'], ['fio_recv', 'Прийняв (ПІБ)']], shipment:[['fio_out', 'Відпустив (ПІБ)'], ['fio_recv', 'Отримав (ПІБ / водій)']], transfer:[['fio_out', 'Відправив (ПІБ)'], ['fio_recv', 'Прийняв (ПІБ)']], production:[['fio_out', 'Здав (ПІБ)']], writeoff:[['fio_resp', 'Відповідальний (ПІБ)']], count:[['fio_resp', 'Відповідальний (ПІБ)'], ['fio_comm', 'Комісія (ПІБ)']], convert:[['fio_resp', 'Відповідальний (ПІБ)']], reserve:[['fio_resp', 'Хто зарезервував (ПІБ)']], expected:[]};
+const OWN_FIO = {receipt:'fio_recv', shipment:'fio_out', transfer:'fio_out', production:'fio_out', writeoff:'fio_resp', count:'fio_resp', convert:'fio_resp', reserve:'fio_resp'};
 const PROD_START = '2026-10-27';
 const ROLES = {admin:'Адміністратор', ops:'Операційний директор', planner:'Менеджер з планування', wh_head:'Керівник складу', loc_head:'Керівник локації', buyer:'Менеджер з закупівель', sales:'Менеджер з продажу', commercial:'Комерційний директор', view:'Лише перегляд', new:'Очікує підтвердження'};
 const ADMIN_ROLES = ['admin', 'ops', 'planner'];
-const ROLE_TYPES = {admin:Object.keys(TYPES), ops:Object.keys(TYPES), planner:Object.keys(TYPES), wh_head:Object.keys(TYPES).filter(t => t !== 'expected'), loc_head:['production','count','transfer','writeoff','receipt','convert'], buyer:['receipt','expected'], sales:['shipment'], commercial:['shipment'], view:[], new:[]};
+const ROLE_TYPES = {admin:Object.keys(TYPES), ops:Object.keys(TYPES), planner:Object.keys(TYPES), wh_head:Object.keys(TYPES).filter(t => t !== 'expected'), loc_head:['production','count','transfer','writeoff','receipt','convert','reserve'], buyer:['receipt','expected'], sales:['shipment','reserve'], commercial:['shipment','reserve'], view:[], new:[]};
 const ACTS = {create:'Створив', edit:'Змінив', post:'Провів', unpost:'Скасував проведення', cancel:'Скасував', send:'Відправив', receive:'Прийняв', attach:'Прикріпив файл', detach:'Відкріпив файл', import:'Імпорт', restore:'Відновив'};
 const CAT = {in:'Прихід', prod:'Виробництво', tin:'Переміщення +', tout:'Переміщення −', ship:'Відвантаження', wo:'Списання', use:'Витрата на вироб.', adj:'Переоблік ±', cin:'Переведення +', cout:'Переведення −'};
 
@@ -343,7 +346,14 @@ const whsById = () => S._whs || {};
 const allItems = () => [...(S.cat?.items || []), ...S.xitems];
 function indexCat() {
   S._items = {}; S._whs = {};
-  for (const i of allItems()) S._items[i.id] = i;
+  for (const i0 of allItems()) {
+    let i = i0;
+    if (i.kind === 'product' && !(num(i.kg) > 0)) {   // вага котушки з назви, якщо її не вказали
+      const m = String(i.name || '').match(/^(PETG|PLA)\s*\(?\s*(\d+(?:[.,]\d+)?)\s*\)?\s*(.*)$/i);
+      if (m) i = {...i, kg:num(m[2].replace(',', '.')), fmt:i.fmt || m[1].toUpperCase() + ' ' + m[2].replace(',', '.'), color:i.color || m[3] || '', kg_auto:true};
+    }
+    S._items[i.id] = i;
+  }
   for (const w of (S.cat?.whs || [])) S._whs[w.id] = w;
 }
 const iName = id => itemsById()[id]?.name || id || '—';
@@ -428,7 +438,7 @@ function collectIds() { const s = new Set(); for (const d of S.docs) { s.add(d.c
 const ADMIN_ROUTES = ['settings'];
 const BUY_ROLES = ['buyer', 'admin', 'ops', 'planner'];
 const canBuy = () => BUY_ROLES.includes(myRole());
-const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'prodstat', 'usage', 'reports', 'history', 'settings'];
+const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'usage', 'reports', 'history', 'settings'];
 function route() { const h = (location.hash || '').slice(1); S.route = ROUTES.includes(h) ? h : 'home'; render(); }
 window.addEventListener('hashchange', route);
 
@@ -446,7 +456,7 @@ function render() {
   if (S.profilesLoaded && myRole() === 'new') { v.innerHTML = `<div class="empty"><b>Акаунт очікує підтвердження</b><span>Адміністратор має призначити вам роль у «Довідники і доступ». Після цього сторінка відкриється сама.</span>${myFio() ? '' : `<div class="frow" style="justify-content:center;margin-top:12px"><input id="myfio" placeholder="Ваше ПІБ" style="min-width:240px"><button class="primary" data-act="saveFio">Зберегти ПІБ</button></div>`}</div>`; return; }
   if (!S.loaded.cat || !S.loaded.docs) { v.innerHTML = `<div class="empty"><b>Завантаження складу…</b><span>Документи, залишки та історія підтягуються з бази.</span></div>`; return; }
   if (!S.cat) { v.innerHTML = `<div class="empty"><b>Довідники ще не заповнені</b><span>Запустіть у Supabase файл 02_data.sql — він заповнить каталог, склади й історію.</span></div>`; return; }
-  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, prodstat:vProdStat, usage:vUsage, reports:vReports, history:vHistory, settings:vSettings}[S.route];
+  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, usage:vUsage, reports:vReports, history:vHistory, settings:vSettings}[S.route];
   v.innerHTML = fn();
   resolveNames(collectIds());
 }
@@ -461,7 +471,7 @@ function badges() {
   if (!S.cat) return;
   set('expected', S.docs.filter(d => d.type === 'expected' && d.status === 'expected' && d.date < today()).length);   // лише прострочені
   set('transit', S.docs.filter(d => d.type === 'transfer' && d.status === 'transit' && stuckTransit(d)).length);        // лише понад 3 дні в дорозі
-  set('production', 0); set('count', 0); set('home', 0);
+  set('production', 0); set('count', 0); set('home', 0); set('reserves', activeRes().filter(r => r.until && r.until < today()).length);   // лише прострочені резерви
   if (canBuy()) set('buy', buyRequests().length);
 }
 function head(title, sub, right = '') { return `<div class="page-head"><div class="ttl"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="right">${right}</div></div>`; }
@@ -473,6 +483,7 @@ function statusPill(d) {
 }
 function typeChip(t, long) { return `<span class="chip t-${t}">${esc((long ? TYPES[t]?.name : TYPES[t]?.short) || t)}</span>`; }
 function linesSummary(d, max = 3) {
+  if (d.type === 'reserve') return `<b>${esc(d.party || '—')}</b>: ` + (d.lines || []).filter(l => l.item).map(l => `${esc(iName(l.item))} <span class="num">${fmtN(l.qty)}</span>`).join(', ') + (d.until ? ` · до ${fmtD(d.until)}` : '');
   if (d.type === 'convert') { const f = ls => (ls || []).filter(l => l.item).map(l => `${esc(iName(l.item))} <span class="num">${fmtN(l.qty)}</span>`).join(', '); return `${f(d.wo)} → ${f(d.lines)}`; }
   const ls = d.lines || []; const s = ls.slice(0, max).map(l => `${esc(iName(l.item))} <span class="num">${fmtN(l.fact ?? l.qty)}</span>`).join(', ') + (d.type === 'production' && (num(d.nf_kg) || num(d.brak_kg)) ? ` <span class="note">НФ ${fmtN(num(d.nf_kg) || 0)} кг, брак ${fmtN(num(d.brak_kg) || 0)} кг</span>` : '');
   return s + (ls.length > max ? ` <span class="muted">+${ls.length - max}</span>` : '');
@@ -524,7 +535,7 @@ function vHome() {
   if (neg.length) al.push(`<div class="alert bad"><span class="grow"><b>Від’ємні залишки:</b> ${esc(neg.slice(0, 6).join('; '))}${neg.length > 6 ? '…' : ''}. Перевірте документи або внесіть переоблік.</span></div>`);
   const drafts = S.docs.filter(d => d.status === 'draft');
   const recent = S.docs.slice().sort((a, b) => (b.updated_at || '') < (a.updated_at || '') ? -1 : 1).slice(0, 10);
-  return head('Огляд складу', 'Залишки на складах і локаціях, що потребує уваги, останні документи.', `<div class="newmenu">${newBtns(['receipt', 'shipment', 'transfer', 'production', 'count', 'expected', 'writeoff', 'convert'])}</div>`)
+  return head('Огляд складу', 'Залишки на складах і локаціях, що потребує уваги, останні документи.', `<div class="newmenu">${newBtns(['receipt', 'shipment', 'reserve', 'transfer', 'production', 'count', 'expected', 'writeoff', 'convert'])}</div>`)
    + (fioAl ? `<div class="alerts" style="margin-bottom:6px">${fioAl}</div>` : '')
    + (al.length ? `<details class="alerts-fold"${S.alOpen ? ' open' : ''}><summary class="note" data-act="alFold" style="cursor:pointer;padding:6px 0">⚠️ Потребує уваги: ${al.length} — показати</summary><div class="alerts">${al.join('')}</div></details>` : '')
    + `<div class="whgrid">${activeWhs().map(whCard).join('')}</div>`
@@ -538,20 +549,20 @@ function vStock() {
   let items = allItems().filter(i => i.active !== false).sort((a, b) => a.sort - b.sort);
   if (S.sf.kind) items = items.filter(i => i.kind === S.sf.kind);
   if (!S.sf.zero) items = items.filter(i => whs.some(w => Math.abs(st[w.id][i.id] || 0) > 0.001));
-  const many = whs.length > 1;
+  const many = whs.length > 1; const rsv = {}; for (const w of whs) for (const [k, v] of Object.entries(resOf(w.id))) rsv[k] = (rsv[k] || 0) + v; const anyRes = Object.keys(rsv).length > 0;
   let rows = '', lastKind = '';
   for (const i of items) {
     if (i.kind !== lastKind) { rows += `<tr class="grp"><td colspan="${whs.length + (many ? 4 : 3)}">${esc(KINDS[i.kind] || i.kind)}</td></tr>`; lastKind = i.kind; }
     let tot = 0;
     const cells = whs.map(w => { const q = st[w.id][i.id] || 0; tot += q; return `<td class="r num ${q < -0.001 ? 'neg' : Math.abs(q) < 0.001 ? 'zero' : ''}">${Math.abs(q) < 0.001 ? '·' : fmtN(q)}</td>`; }).join('');
-    rows += `<tr><td class="num muted">${esc(i.sku || '')}</td><td>${esc(i.name)}</td><td class="muted">${esc(i.unit)}</td>${cells}${many ? `<td class="r num"><b>${fmtN(tot)}</b></td>` : ''}</tr>`;
+    rows += `<tr><td class="num muted">${esc(i.sku || '')}</td><td>${esc(i.name)}</td><td class="muted">${esc(i.unit)}</td>${cells}${many ? `<td class="r num"><b>${fmtN(tot)}</b></td>` : ''}${anyRes ? `<td class="r num">${rsv[i.id] ? `<span title="У резерві під клієнтів">🔒 ${fmtN(rsv[i.id])}</span><div class="note">вільно ${fmtN(tot - rsv[i.id])}</div>` : ''}</td>` : ''}</tr>`;
   }
   const c = S.sf.wh ? lastCount(S.sf.wh) : null;
   const kinds = `<label>Група<select id="sf_kind" data-sf="kind"><option value="">Усі групи</option>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${S.sf.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
   const whSel = `<label>Склад<select id="sf_wh" data-sf="wh"><option value="">Усі склади</option>${all.map(w => `<option value="${w.id}" ${S.sf.wh === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>`;
   return head('Залишки', `Облікові залишки за проведеними документами. Після кожного переобліку облік вирівнюється до факту.${c ? ` Останній переоблік «${esc(wName(S.sf.wh))}»: ${fmtD(c.date)}.` : ''}`, `<button data-act="exportStock">Excel</button>`)
    + `<div class="frow">${whSel}${kinds}<label style="display:flex;gap:6px;align-items:center;flex-direction:row"><input type="checkbox" id="sf_zero" data-sf="zero" ${S.sf.zero ? 'checked' : ''}> показати нульові</label></div>`
-   + `<div class="tbl-wrap"><table><thead><tr><th>Артикул</th><th>Товар</th><th>Од.</th>${whs.map(w => `<th class="r">${esc(w.name)}</th>`).join('')}${many ? '<th class="r">Разом</th>' : ''}</tr></thead><tbody>${rows || `<tr><td colspan="${whs.length + 4}" class="empty">Немає залишків за фільтром</td></tr>`}</tbody></table></div>`;
+   + `<div class="tbl-wrap"><table><thead><tr><th>Артикул</th><th>Товар</th><th>Од.</th>${whs.map(w => `<th class="r">${esc(w.name)}</th>`).join('')}${many ? '<th class="r">Разом</th>' : ''}${anyRes ? '<th class="r">У резерві</th>' : ''}</tr></thead><tbody>${rows || `<tr><td colspan="${whs.length + 4}" class="empty">Немає залишків за фільтром</td></tr>`}</tbody></table></div>`;
 }
 
 /* ---------- docs list ---------- */
@@ -569,7 +580,7 @@ function vDocs() {
     <label>Статус<select id="f_status" data-f="status"><option value="">Усі</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label>З<input type="date" id="f_from" data-f="from" value="${f.from}"></label><label>По<input type="date" id="f_to" data-f="to" value="${f.to}"></label>
     <label style="flex:1 1 200px">Пошук<input id="f_q" data-f="q" value="${esc(f.q)}" placeholder="№, контрагент, ТТН, ПІБ, товар, артикул"></label></div>`;
-  const tabs = [['', 'Усі'], ['receipt', 'Прибуткові накладні'], ['shipment', 'Видаткові накладні'], ['transfer', 'Переміщення'], ['production', 'Випуск з локацій'], ['count', 'Акти переобліку'], ['writeoff', 'Акти списання'], ['convert', 'Переведення товару'], ['expected', 'Очікувані']];
+  const tabs = [['', 'Усі'], ['receipt', 'Прибуткові накладні'], ['shipment', 'Видаткові накладні'], ['transfer', 'Переміщення'], ['production', 'Випуск з локацій'], ['count', 'Акти переобліку'], ['writeoff', 'Акти списання'], ['convert', 'Переведення товару'], ['reserve', 'Резерви'], ['expected', 'Очікувані']];
   return head('Документи', `${list.length} з ${S.docs.length}. Відкрийте документ, щоб редагувати, провести, прикріпити ТТН, вивантажити накладну в Excel чи подивитися його історію.`, `<div class="newmenu">${newBtns(f.type ? [f.type] : ['receipt', 'shipment', 'transfer', 'writeoff', 'convert'])}</div>`)
    + `<div class="subtabs">${tabs.map(([k, v]) => `<button class="${f.type === k ? 'on' : ''}" data-act="dtab" data-t="${k}">${v}</button>`).join('')}</div>` + filters + `<div class="tbl-wrap"><table><thead>${DOC_TH}</thead><tbody>${list.slice(0, 400).map(docRow).join('') || `<tr><td colspan="9" class="empty">Немає документів за фільтром</td></tr>`}</tbody></table></div>`
    + (list.length > 400 ? `<p class="note">Показано 400 найновіших — звузьте фільтр.</p>` : '');
@@ -604,7 +615,7 @@ function vProduction() {
   const tot = locs.map(w => { const st = stockOf(w.id); return `<div class="panel"><div class="lbl">${esc(w.name)}</div><div class="kv" style="margin-top:6px"><span>НФ на локації</span><span class="n">${fmtN(st.nf_kg || 0)}</span><span class="c">кг</span><span>Брак на локації</span><span class="n">${fmtN(st.brak_kg || 0)}</span><span class="c">кг</span></div></div>`; }).join('');
   const miss = missingProd();
   return head('Випуск з локацій', `Кожна локація раз на добу вносить, скільки котушок випущено за день і ніч, а також НФ і брак у кілограмах. Випуск зараховується на склад локації станом на ранок наступного дня — уперше за ${fmtD(PROD_START)}, станом на ранок ${fmtD(addDays(PROD_START, 1))}.`, newBtns(['production']))
-   + (miss.length ? `<div class="alerts">${miss.map(m => `<div class="alert info"><span class="grow"><b>${esc(wName(m.wh))}</b>: випуск за ${fmtD(m.work)} не внесено</span>${canType('production') ? `<button class="sm" data-act="newProd" data-wh="${m.wh}" data-d="${m.work}">Внести</button>` : ''}</div>`).join('')}</div>` : '')
+   + (false && miss.length ? `<div class="alerts">${miss.map(m => `<div class="alert info"><span class="grow"><b>${esc(wName(m.wh))}</b>: випуск за ${fmtD(m.work)} не внесено</span>${canType('production') ? `<button class="sm" data-act="newProd" data-wh="${m.wh}" data-d="${m.work}">Внести</button>` : ''}</div>`).join('')}</div>` : '')
    + `<div class="panel"><div class="sec-head"><h3>Журнали локацій</h3><span class="note">Беремо з журналу тільки запаковано (по змінах), НФ і брак за день; для кожного дня з ${fmtD(PROD_START)} без випуску створюється чернетка. ${Object.values(S.cat.journals || {}).some(Boolean) ? `Google-таблиці підключені${S.lastSync ? `, оновлено ${fmtDT(S.lastSync)}` : ''}.` : 'Можна завантажити файли журналів (.xlsx) або підключити Google-таблиці в «Довідники і доступ».'}</span><div class="right">${canType('production') ? `<label class="btn sm" for="jfile">Завантажити журнали (.xlsx)</label><input type="file" id="jfile" accept=".xlsx,.xls" multiple hidden>${Object.values(S.cat.journals || {}).some(Boolean) ? '<button class="sm" data-act="syncJ">Оновити з Google</button>' : ''}${S.docs.some(d => d.type === 'production' && d.status === 'draft') ? '<button class="sm primary" data-act="postDrafts">Провести всі чернетки випуску</button>' : ''}` : ''}</div></div></div>`
    + `<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${tot}</div>`
    + vCards()
@@ -976,6 +987,15 @@ function vUsage() {
   }
   return head('Витрата сировини', 'Дві окремі цифри на добу. «За картками» — скільки списали документи випуску за останні 14 днів (норма з картки × випуск + НФ і брак); від переобліків не залежить. «Фактично» — скільки реально витратили між двома останніми переобліками: було + надійшло − відправлено − стало. Старіші переобліки не враховуються.', `<button class="primary" data-act="exportUsage">Excel</button>`) + body;
 }
+function vReserves() {
+  const act = activeRes().sort((a, b) => (a.until || '9999') < (b.until || '9999') ? -1 : 1);
+  const done = S.docs.filter(d => d.type === 'reserve' && (resShipped(d) || d.status === 'cancelled')).sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1).slice(0, 20);
+  const row = (d, st) => `<tr class="clickable" data-act="open" data-id="${d.id}"><td class="num">${esc(d.no)}</td><td><b>${esc(d.party || '—')}</b></td><td>${esc(wName(d.wh))}</td><td>${(d.lines || []).filter(l => l.item).map(l => `${esc(iName(l.item))} <span class="num">${fmtN(l.qty)}</span>`).join('<br>')}</td><td class="num ${d.until && d.until < today() && st === 'act' ? 'cell-bad' : ''}">${d.until ? fmtD(d.until) : '—'}${d.until && d.until < today() && st === 'act' ? ' · прострочено' : ''}</td><td>${esc(d.fio_resp || uName(d.created_by) || '')}</td><td>${st === 'act' ? '<span class="pill acc">🔒 У резерві</span>' : resShipped(d) ? '<span class="pill ok">Відвантажено</span>' : '<span class="pill">Знято</span>'}</td></tr>`;
+  const th = '<thead><tr><th>№</th><th>Замовник</th><th>Склад</th><th>Товар, кількість</th><th>Резерв до</th><th>Хто</th><th>Стан</th></tr></thead>';
+  return head('Резерви під клієнтів', 'Товар, відкладений під конкретного замовника. Залишок на складі не змінюється, але зарезервоване не вважається вільним — ні тут, ні в Плані. Відвантажити — відкрийте резерв і натисніть «Відвантажити клієнту». Зняти — «Скасувати документ».', newBtns(['reserve']))
+   + `<div class="tbl-wrap"><table>${th}<tbody>${act.map(d => row(d, 'act')).join('') || '<tr><td colspan="7" class="empty">Активних резервів немає</td></tr>'}</tbody></table></div>`
+   + (done.length ? `<div class="sec-head"><h3>Закриті (останні 20)</h3></div><div class="tbl-wrap"><table>${th}<tbody>${done.map(d => row(d, 'done')).join('')}</tbody></table></div>` : '');
+}
 function prodStatData() {
   const f = S.ps ||= {from:null, to:null}; if (!f.from) f.from = addDays(today(), -13); if (!f.to) f.to = today();
   if (f.from > f.to) [f.from, f.to] = [f.to, f.from];
@@ -1305,7 +1325,7 @@ function vSettings() {
     return `<tr><td>${m.id === S.me ? `<input id="fio_me" data-myfio="1" value="${esc(m.fio || '')}" placeholder="Ваше ПІБ" style="min-width:220px"> <span class="chip">ви</span>` : `${who(m.id)}${m.fio && S.names[m.id] ? ` <span class="note">${esc(S.names[m.id])}</span>` : ''}`}</td><td>${adm && m.id !== S.me ? `<select id="role_${esc(m.id)}" data-role="${esc(m.id)}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${role === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(ROLES[role])}</td><td>${adm ? `<select id="rwh_${esc(m.id)}" data-rolewh="${esc(m.id)}"><option value="">Усі склади</option>${S.cat.whs.map(w => `<option value="${w.id}" ${r.wh === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>` : esc(r.wh ? wName(r.wh) : 'Усі склади')}</td><td class="note">${esc(m.email || '')}</td><td class="note">${fmtDT(m.first_seen)}</td><td>${adm && m.id !== S.me ? `<button class="sm ghost danger" data-act="delUser" data-id="${esc(m.id)}">Видалити</button>` : ''}</td></tr>`;
   }).join('');
   const it = allItems().slice().sort((a, b) => (a.kind === b.kind ? 0 : Object.keys(KINDS).indexOf(a.kind) - Object.keys(KINDS).indexOf(b.kind)) || a.sort - b.sort);
-  const itemRows = it.map(i => `<tr><td class="num">${esc(i.sku || '')}</td><td>${adm ? `<input id="in_${i.id}" data-item="${i.id}" data-k="name" value="${esc(i.name)}" style="width:230px">` : esc(i.name)}</td><td>${esc(KINDS[i.kind] || i.kind)}</td><td>${esc(i.unit)}</td><td>${adm ? `<input type="checkbox" id="ia_${i.id}" data-item="${i.id}" data-k="active" ${i.active !== false ? 'checked' : ''}>` : (i.active !== false ? 'так' : 'ні')}</td><td class="note">${i.x ? `додав ${esc(uName(i.by))}` : ''}</td></tr>`).join('');
+  const itemRows = it.map(i => `<tr><td class="num">${esc(i.sku || '')}</td><td>${adm ? `<input id="in_${i.id}" data-item="${i.id}" data-k="name" value="${esc(i.name)}" style="width:230px">` : esc(i.name)}</td><td>${esc(KINDS[i.kind] || i.kind)}</td><td>${esc(i.unit)}</td><td class="r">${i.kind === 'product' ? (adm ? `<input type="number" step="any" min="0" id="ik_${i.id}" data-item="${i.id}" data-k="kg" value="${esc(itemsById()[i.id]?.kg ?? '')}" style="width:80px" title="${itemsById()[i.id]?.kg_auto ? 'Взято з назви — перевірте' : ''}">` : fmtN(itemsById()[i.id]?.kg || 0)) : ''}</td><td>${adm ? `<input type="checkbox" id="ia_${i.id}" data-item="${i.id}" data-k="active" ${i.active !== false ? 'checked' : ''}>` : (i.active !== false ? 'так' : 'ні')}</td><td class="note">${i.x ? `додав ${esc(uName(i.by))}` : ''}</td></tr>`).join('');
   const whRows = (S.cat.whs || []).slice().sort((a, b) => a.sort - b.sort).map(w => `<tr><td>${adm ? `<input id="wn_${w.id}" data-wh="${w.id}" data-k="name" value="${esc(w.name)}">` : esc(w.name)}</td><td>${esc(w.company)}</td><td>${adm && w.kind !== 'central' ? `<select id="wk_${w.id}" data-wh="${w.id}" data-k="kind" aria-label="Тип"><option value="location" ${w.kind === 'location' ? 'selected' : ''}>Локація (виробництво)</option><option value="warehouse" ${w.kind !== 'location' ? 'selected' : ''}>Склад</option></select>` : w.kind === 'location' ? 'Локація' : w.kind === 'central' ? 'Центральний' : 'Склад'}</td><td>${w.granule ? esc(iName(w.granule)) : '—'}</td><td>${w.kind === 'location' && adm ? `<input id="jl_${w.id}" data-jlink="${w.id}" value="${esc(S.cat.journals?.[w.id] || '')}" placeholder="посилання на Google-таблицю журналу" style="width:260px">` : ''}</td><td>${adm ? `<input type="checkbox" id="wa_${w.id}" data-wh="${w.id}" data-k="active" ${w.active ? 'checked' : ''}>` : (w.active ? 'так' : 'ні')}</td><td>${adm ? `<button class="sm ghost danger" data-act="delWh" data-id="${w.id}">Видалити</button>` : ''}</td></tr>`).join('');
   const bomRows = (S.cat.bom || []).map((b, i) => `<tr><td>${esc(b.fmt === '*' ? 'Усі формати' : b.fmt)}</td><td>${esc(b.item === 'granule' ? 'Гранула локації' : iName(b.item))}</td><td>${b.per === 'kg' ? 'на 1 кг пластику' : 'на 1 котушку'}</td><td>${adm ? `<input type="number" step="0.001" id="bq_${i}" data-bom="${i}" value="${b.qty}" style="width:100px">` : fmtN(b.qty)}</td><td class="wrap note">${esc(b.note || '')}</td></tr>`).join('');
   return head('Довідники і доступ', 'Кожен працівник реєструється сам (email і пароль) і з’являється тут з позначкою «Очікує підтвердження»: поки ви не призначите роль, він нічого не бачить. «Доступ до складу» обмежує людину одним складом: вона бачить і оформлює документи лише по ньому (і приймає переміщення на нього). Роль визначає, які документи людина може створювати. Артикули присвоюються автоматично за групою: GR — гранула, BR — барвники, UP — пакування, GP — готова продукція, BK — брак і НФ, IN — інше.')
@@ -1315,7 +1335,7 @@ function vSettings() {
    + (adm ? `<p class="note">Журнал замовлень (Google-таблиця) відв'язано: замовлення вносять менеджери в Плані, на Склад вони приходять звідти.</p>` : '')
    + `<div class="sec-head"><h2>Номенклатура</h2>${S.canWrite !== false ? `<div class="right"><button class="sm" data-act="addItem">+ Товар</button></div>` : ''}</div>
      ${S.addItem ? `<div class="panel frow"><label>Назва<input id="ni_name" placeholder="PETG 3.0 синій"></label><label>Група<select id="ni_kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label>Од.<select id="ni_unit"><option>шт</option><option>кг</option></select></label><button class="primary" data-act="saveItem">Додати</button><button class="ghost" data-act="cancelItem">Скасувати</button></div>` : ''}
-     <div class="tbl-wrap"><table><thead><tr><th>Артикул</th><th>Назва</th><th>Група</th><th>Од.</th><th>Активний</th><th></th></tr></thead><tbody>${itemRows}</tbody></table></div>`
+     <div class="tbl-wrap"><table><thead><tr><th>Артикул</th><th>Назва</th><th>Група</th><th>Од.</th><th class="r">Вага, кг</th><th>Активний</th><th></th></tr></thead><tbody>${itemRows}</tbody></table></div>`
    + `<p class="note">Норми списання сировини тепер задаються картками калькуляції товарів: «Випуск з локацій» → «Картки калькуляції».</p>`;}
 
 /* ================= document editor ================= */
@@ -1332,6 +1352,7 @@ function blankDoc(type, o = {}) {
   if (type === 'expected') { d.date = addDays(today(), 3); d.buyer = S.me; }
   if (type === 'count') d.lines = countLines(d.wh, null);
   if (type === 'convert') d.wo = [{item:'', qty:null}];
+  if (type === 'reserve') { d.until = addDays(today(), 7); d.lines = [{item:'', qty:null}]; }
   if (type !== 'count' && !d.lines.length) d.lines = [{item:'', qty:null}];
   return Object.assign(d, o);
 }
@@ -1355,6 +1376,9 @@ function itemOptions(sel, kinds, allowNew) {
   for (const i of it) { if (i.kind !== g) { if (g) out += '</optgroup>'; out += `<optgroup label="${esc(KINDS[i.kind] || i.kind)}">`; g = i.kind; } out += `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.name)}</option>`; }
   return out + (g ? '</optgroup>' : '') + (allowNew ? `<option value="__new__" ${sel === '__new__' ? 'selected' : ''}>✎ Вписати нову назву…</option>` : '');
 }
+const resShipped = r => S.docs.some(x => x.type === 'shipment' && x.reserve_id === r.id && x.status === 'posted');
+const activeRes = () => S.docs.filter(d => d.type === 'reserve' && d.status === 'posted' && !resShipped(d));
+function resOf(wh) { const m = {}; for (const r of activeRes()) if (!wh || r.wh === wh) for (const l of r.lines || []) if (l.item) m[l.item] = (m[l.item] || 0) + (num(l.qty) || 0); return m; }
 function partyList() { const s = new Set(S.cat.parties || []); for (const d of S.docs) if (d.party) s.add(d.party); for (const o of S.orders) if (o.customer) s.add(o.customer); return [...s].sort((a, b) => a.localeCompare(b, 'uk')); }
 
 function renderDrawer() {
@@ -1372,7 +1396,7 @@ function renderDrawer() {
     const dateLabel = d.type === 'expected' ? 'Очікувана дата' : d.type === 'count' ? 'Дата переобліку' : 'Дата';
     hdr += F(dateLabel, inp('date', 'date'));
   }
-  const whLabel = {receipt:'Склад-отримувач', expected:'На склад', transfer:'Звідки', shipment:'Склад за замовчуванням', production:'Локація', writeoff:'Склад', count:'Склад', convert:'Склад'}[d.type];
+  const whLabel = {receipt:'Склад-отримувач', expected:'На склад', transfer:'Звідки', shipment:'Склад за замовчуванням', production:'Локація', writeoff:'Склад', count:'Склад', convert:'Склад', reserve:'Склад'}[d.type];
   hdr += F(whLabel, `<select id="e_wh" data-ef="wh" ${dis || (d.type === 'transfer' && d.status === 'transit' ? 'disabled' : '')}>${whOpts(d.wh, null)}</select>`);
   if (d.type === 'transfer') hdr += F('Куди', `<select id="e_wh_to" data-ef="wh_to" ${dis}>${whOpts(d.wh_to, null, false)}</select>`);
   if (d.type === 'production') {
@@ -1381,6 +1405,7 @@ function renderDrawer() {
     hdr += F('Брак за добу, кг', inp('brak_kg', 'number', 'step="any" placeholder="0"'));
   }
   if (['receipt', 'expected'].includes(d.type)) hdr += F('Постачальник / від кого', `<input id="e_party" data-ef="party" list="partyDl" value="${esc(d.party)}" ${dis}>`);
+  if (d.type === 'reserve') { hdr += F('Замовник (під кого резерв)', `<input id="e_party" data-ef="party" list="partyDl" value="${esc(d.party)}" ${dis}>`); hdr += F('Резерв до', `<input type="date" id="e_until" data-ef="until" value="${esc(d.until || '')}" ${dis}>`); }
   if (d.type === 'shipment') hdr += F('Кому (одержувач)', `<input id="e_party" data-ef="party" list="partyDl" value="${esc(d.party)}" ${dis}>`);
   if (d.type === 'shipment') hdr += F('Замовлення', `<select id="e_order" data-ef="order_id" ${dis}><option value="">без замовлення</option>${S.orders.slice().sort((a, b) => (+b.ext_no || 0) - (+a.ext_no || 0)).map(o => `<option value="${esc(o.id)}" ${d.order_id === o.id ? 'selected' : ''}>№${esc(o.ext_no)} · ${esc(o.customer)} · ${fmtD(o.date)}</option>`).join('')}</select>`);
   if (['receipt', 'transfer', 'shipment'].includes(d.type)) hdr += F('ТТН', inp('ttn', 'text', 'placeholder="20450000000000"'));
@@ -1413,7 +1438,7 @@ function renderDrawer() {
     const showFact = d.type === 'transfer' && (d.status === 'transit' || d.status === 'done');
     const showDoc = d.type === 'receipt';
     const lineWh = d.type === 'shipment';
-    const showSt = ['shipment', 'transfer', 'writeoff'].includes(d.type);
+    const showSt = ['shipment', 'transfer', 'writeoff', 'reserve'].includes(d.type);
     const allowNew = ['receipt', 'expected'].includes(d.type);
     const ord = d.type === 'shipment' && d.order_id ? S.orders.find(o => o.id === d.order_id) : null;
     const ordLines = ord ? (ord.lines || []) : null;
@@ -1469,10 +1494,11 @@ function renderDrawer() {
 
   // actions
   const A = [];
+  if (!E.isNew && d.type === 'reserve' && d.status === 'posted' && !resShipped(d) && canType('shipment')) A.push(`<button class="primary" data-act="resShip">Відвантажити клієнту</button>`);
   if (!ro) {
     if (d.status === 'draft') {
       A.push(`<button data-act="save">Зберегти чернетку</button>`);
-      const postLbl = {transfer:'Відправити', expected:'Зберегти як очікуваний', count:'Провести переоблік'}[d.type] || 'Провести';
+      const postLbl = {transfer:'Відправити', expected:'Зберегти як очікуваний', count:'Провести переоблік', reserve:'Зарезервувати'}[d.type] || 'Провести';
       A.push(`<button class="primary" data-act="post">${postLbl}</button>`);
     } else if (d.status === 'transit') {
       A.push(`<button data-act="save">Зберегти</button><button data-act="unpost">Повернути в чернетку</button><button class="primary" data-act="receive">Прийняти на «${esc(wName(d.wh_to))}»</button>`);
@@ -1539,12 +1565,12 @@ function prodBefore(d, item) {
   return sum;
 }
 function calcWo(d) {
-  const acc = {}; d.wo_missing = []; d.wo_info = [];
+  const acc = {}, seen = {}; d.wo_missing = []; d.wo_info = [];
   for (const l of d.lines) {
     const it = itemsById()[l.item]; const q = num(l.qty) || 0; if (!it || !q) continue;
     const c = cards()[l.item];
     if (!c || !(c.lines || []).length) { d.wo_missing.push(it.name); continue; }
-    const before = prodBefore(d, l.item);
+    const before = prodBefore(d, l.item) + (seen[l.item] || 0); seen[l.item] = (seen[l.item] || 0) + q;   // попередні рядки цього ж товару в цьому документі
     for (const raw of c.lines) {
       const cl = normLine(raw); const target = cl.item === 'granule' ? granuleFor(l.item, d.wh) : cl.item; if (!target) continue;
       const k = (num(cl.qty) || 0) / (num(cl.per) || 1); if (!k) continue;
@@ -1619,6 +1645,10 @@ function validate(d, forPost) {
   if (forPost) {
     if (d.type === 'count') { if (!d.lines.some(l => num(l.fact) != null)) errs.push('внесіть факт хоча б для однієї позиції'); }
     else { const ok = d.lines.filter(l => l.item && num(l.qty)); if (!ok.length) errs.push('додайте позиції з кількістю'); if (d.lines.some(l => l.item && num(l.qty) != null && num(l.qty) < 0)) errs.push('кількість не може бути від’ємною'); }
+    if (d.type === 'reserve') {
+      if (!String(d.party || '').trim()) errs.push('вкажіть замовника');
+      const st = stockOf(d.wh), rs = resOf(d.wh); for (const l of d.lines) if (l.item && num(l.qty) > 0) { const other = (rs[l.item] || 0) - (d.status === 'posted' ? num(l.qty) : 0); if (num(l.qty) > (st[l.item] || 0) - other + 1e-9) errs.push(`«${iName(l.item)}»: вільно лише ${fmtN(Math.max(0, (st[l.item] || 0) - other))}`); }
+    }
     if (d.type === 'shipment' && !d.party) errs.push('вкажіть, кому відвантаження');
     if (d.type === 'convert') {
       if (!(d.wo || []).some(l => l.item && num(l.qty) > 0)) errs.push('вкажіть, що переводимо (списується)');
@@ -1728,6 +1758,7 @@ document.addEventListener('click', async ev => {
     case 'delLine': E.d.lines.splice(+el.dataset.li, 1); renderDrawer(); break;
     case 'exportProdStat': exportProdStat(); break;
     case 'psPreset': { const v = el.dataset.v, t = today(); S.ps = {to:t, from: v === 'month' ? t.slice(0, 8) + '01' : v === 'start' ? PROD_START : addDays(t, -(Number(v) - 1))}; render(); break; }
+    case 'resShip': { const r = E?.d; if (!r) break; openNew('shipment', {wh:r.wh}); if (!S.ed) break; const n = S.ed.d; n.party = r.party; n.reserve_id = r.id; n.note = `Резерв ${r.no}`; n.lines = (r.lines || []).filter(l => l.item && num(l.qty) > 0).map(l => ({item:l.item, qty:num(l.qty), wh:r.wh})); renderDrawer(); break; }
     case 'buySrc': S.buySrc = el.dataset.v === 'fact' ? 'fact' : 'norm'; try { localStorage.setItem('buySrc', S.buySrc); } catch (e) {} S._buyR = null; render(); break;
     case 'addWo': (E.d.wo ||= []).push({item:'', qty:null}); renderDrawer(); break;
     case 'delWo': E.d.wo.splice(+el.dataset.li, 1); renderDrawer(); break;
@@ -1860,7 +1891,7 @@ document.addEventListener('change', async ev => {
   if (el.dataset.myfio) await saveFio(el.value);
   if (el.dataset.role) await setRole(el.dataset.role, {role:el.value});
   if (el.dataset.rolewh) await setRole(el.dataset.rolewh, {wh:el.value || null});
-  if (el.dataset.item) await editCat('items', el.dataset.item, el.dataset.k, el.type === 'checkbox' ? el.checked : el.dataset.k === 'min' ? (num(el.value) || 0) : el.value.trim());
+  if (el.dataset.item) await editCat('items', el.dataset.item, el.dataset.k, el.type === 'checkbox' ? el.checked : ['min', 'kg'].includes(el.dataset.k) ? (num(el.value) || 0) : el.value.trim());
   if (el.dataset.wh && !E) await editCat('whs', el.dataset.wh, el.dataset.k, el.type === 'checkbox' ? el.checked : el.value.trim());
   if (el.dataset.bom != null && el.dataset.bom !== undefined && !E) await editBom(+el.dataset.bom, num(el.value));
 });
@@ -1895,6 +1926,7 @@ async function createItem(name, kind, unit) {
 }
 async function addItem() {
   const name = $('#ni_name').value.trim(); if (!name) { toast('Вкажіть назву', true); return; }
+  if ($('#ni_kind').value === 'product' && !/^(PETG|PLA)\s*\(?\s*\d/i.test(name)) toast('Готова продукція: почніть назву з матеріалу й ваги, напр. «PETG 3.0 синій» — інакше вагу треба буде вписати вручну');
   if (allItems().some(i => i.name.toLowerCase() === name.toLowerCase())) { toast('Такий товар уже є', true); return; }
   try { await createItem(name, $('#ni_kind').value, $('#ni_unit').value); S.addItem = false; toast('Товар додано'); render(); } catch (e) { toast(errMsg(e), true); }
 }
