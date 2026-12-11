@@ -440,7 +440,11 @@ const ADMIN_ROUTES = ['settings'];
 const BUY_ROLES = ['buyer', 'admin', 'ops', 'planner'];
 const canBuy = () => BUY_ROLES.includes(myRole());
 const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'usage', 'moves', 'reports', 'history', 'settings'];
-function route() { const h = (location.hash || '').slice(1); S.route = ROUTES.includes(h) ? h : 'home'; render(); }
+function route() { const h = (location.hash || '').slice(1);
+  if (h.startsWith('doc-')) { S._openDoc = decodeURIComponent(h.slice(4)); S.route = 'docs'; history.replaceState(null, '', '#docs'); render(); tryOpenLinked(); return; }
+  if (h.startsWith('moves-')) { const [item, wh] = decodeURIComponent(h.slice(6)).split('~'); S.mv = {...S.mv, item, wh: wh || '', from: '', to: '', _init: true}; S.route = 'moves'; history.replaceState(null, '', '#moves'); render(); return; }
+  S.route = ROUTES.includes(h) ? h : 'home'; render(); }
+function tryOpenLinked() { if (!S._openDoc || !S.loaded.docs) return; const id = S._openDoc; S._openDoc = null; if (S.docs.some(d => d.id === id)) openDoc(id); else toast('Документ не знайдено'); }
 window.addEventListener('hashchange', route);
 
 /* ================= render ================= */
@@ -1167,7 +1171,7 @@ function oView(o) {
   const sh = shippedFor(o), lines = o.lines || [], p = o.plan || null;
   const ord = lines.reduce((s, l) => s + (+l.qty || 0), 0), got = lines.reduce((s, l) => s + Math.min(sh[l.item] || 0, +l.qty || 0), 0);
   const pct = ord ? Math.min(100, got / ord * 100) : 0;
-  const status = ['shipped', 'cancelled'].includes(o.src_status) ? o.src_status : p?.status || (ord && pct >= 99.9 ? 'shipped' : 'open');   // закрите в Плані — головне, навіть якщо plan застарів
+  const status = p?.status || (o.src_status === 'cancelled' ? 'cancelled' : o.src_status === 'shipped' || (ord && pct >= 99.9) ? 'shipped' : 'open');
   const stage = p?.stage || (status === 'open' ? 'production' : status);
   const items = p?.items || lines.map(l => ({name:iName(l.item), color:itemsById()[l.item]?.color || '', pcs:+l.qty || 0, kg:+l.kg || 0, ship:Math.min(sh[l.item] || 0, +l.qty || 0), check:!!l.check}));
   return {sh, ord, got, pct, p, status, open:status === 'open', stage, items, kg:p?.kg ?? items.reduce((s, x) => s + (x.kg || 0), 0),
@@ -2261,7 +2265,7 @@ async function startApp(session) {
   db.doc('meta/catalog').onSnapshot(s => { S.cat = s.exists ? s.data() : null; indexCat(); S.loaded.cat = true; S.eng = null; setConn(true, 'Синхронізовано'); render(); if (S.ed) renderDrawer(); }, err);
   db.collection('buy').onSnapshot(s => { S.buy = {}; for (const d of s.docs) S.buy[d.id] = d.data(); render(); }, () => {});
   db.collection('xitems').onSnapshot(s => { S.xitems = s.docs.map(d => ({id:d.id, ...d.data()})); indexCat(); S.eng = null; render(); if (S.ed) renderDrawer(); }, err);
-  db.collection('docs').orderBy('date', 'desc').onSnapshot(s => { S.docs = s.docs.map(d => ({id:d.id, ...d.data()})); S.loaded.docs = true; onDocsChanged(); }, err);
+  db.collection('docs').orderBy('date', 'desc').onSnapshot(s => { S.docs = s.docs.map(d => ({id:d.id, ...d.data()})); S.loaded.docs = true; onDocsChanged(); tryOpenLinked(); }, err);
   db.collection('orders').onSnapshot(s => { S.orders = s.docs.map(d => ({id:d.id, ...d.data()})); render(); }, err);
   db.collection('prod').orderBy('date', 'desc').onSnapshot(s => { S.prod = s.docs.map(d => ({id:d.id, ...d.data()})); render(); clearTimeout(S._jt); S._jt = setTimeout(autoDrafts, 3000); }, err);
   setTimeout(function tick() { if (S.cat && S.loaded.docs && S.profilesLoaded) { syncJournals(false); setTimeout(tick, 3600e3); } else setTimeout(tick, 4000); }, 4000);
