@@ -450,6 +450,9 @@ window.addEventListener('hashchange', route);
 /* ================= render ================= */
 function render() {
   { const a = document.activeElement; if (a && a.matches && a.matches('#view input[data-oveh], #view input[data-ottn]')) { S._pendR = true; return; } }
+  // поки людина тисне кнопку або вибирає у списку — не перемальовуємо сторінку (інакше список закривається, а клік губиться)
+  if (!uiUserNow() && uiBusy('#view')) { S._pendR = true; return; }
+  S._pendR = false;
   document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.r === S.route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   renderMe(); badges();
   for (const r of ADMIN_ROUTES) { const a = document.querySelector(`#tabs a[data-r="${r}"]`); if (a) a.hidden = !isAdmin(); }
@@ -457,12 +460,13 @@ function render() {
   if (S.route === 'buy' && S.profilesLoaded && !canBuy()) { S.route = 'home'; if (location.hash) history.replaceState(null, '', location.pathname); }
   if (ADMIN_ROUTES.includes(S.route) && !isAdmin()) { S.route = 'home'; if (location.hash) history.replaceState(null, '', location.pathname); }
   const v = $('#view');
-  if (!S.db) { v.innerHTML = `<div class="empty"><b>Підключення до бази…</b></div>`; return; }
-  if (S.profilesLoaded && myRole() === 'new') { v.innerHTML = `<div class="empty"><b>Акаунт очікує підтвердження</b><span>Адміністратор має призначити вам роль у «Довідники і доступ». Після цього сторінка відкриється сама.</span>${myFio() ? '' : `<div class="frow" style="justify-content:center;margin-top:12px"><input id="myfio" placeholder="Ваше ПІБ" style="min-width:240px"><button class="primary" data-act="saveFio">Зберегти ПІБ</button></div>`}</div>`; return; }
-  if (!S.loaded.cat || !S.loaded.docs) { v.innerHTML = `<div class="empty"><b>Завантаження складу…</b><span>Документи, залишки та історія підтягуються з бази.</span></div>`; return; }
-  if (!S.cat) { v.innerHTML = `<div class="empty"><b>Довідники ще не заповнені</b><span>Запустіть у Supabase файл 02_data.sql — він заповнить каталог, склади й історію.</span></div>`; return; }
+  if (!S.db) { S._lastV = null; v.innerHTML = `<div class="empty"><b>Підключення до бази…</b></div>`; return; }
+  if (S.profilesLoaded && myRole() === 'new') { S._lastV = null; v.innerHTML = `<div class="empty"><b>Акаунт очікує підтвердження</b><span>Адміністратор має призначити вам роль у «Довідники і доступ». Після цього сторінка відкриється сама.</span>${myFio() ? '' : `<div class="frow" style="justify-content:center;margin-top:12px"><input id="myfio" placeholder="Ваше ПІБ" style="min-width:240px"><button class="primary" data-act="saveFio">Зберегти ПІБ</button></div>`}</div>`; return; }
+  if (!S.loaded.cat || !S.loaded.docs) { S._lastV = null; v.innerHTML = `<div class="empty"><b>Завантаження складу…</b><span>Документи, залишки та історія підтягуються з бази.</span></div>`; return; }
+  if (!S.cat) { S._lastV = null; v.innerHTML = `<div class="empty"><b>Довідники ще не заповнені</b><span>Запустіть у Supabase файл 02_data.sql — він заповнить каталог, склади й історію.</span></div>`; return; }
   const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, usage:vUsage, moves:vMoves, reports:vReports, history:vHistory, settings:vSettings}[S.route];
-  v.innerHTML = fn();
+  const html = fn();
+  if (html !== S._lastV || v.dataset.r !== S.route) { v.innerHTML = html; v.dataset.r = S.route; S._lastV = html; }
   resolveNames(collectIds());
 }
 function renderMe() {
@@ -860,8 +864,14 @@ async function syncJournals(manual) {
   let all = [], errs = [];
   for (const [wh, link] of ent) {
     const loc = whsById()[wh]?.loc; if (!loc) continue;
-    try { const r = await fetch(gvizUrl(link, `Журнал.Локация${loc}`)); if (!r.ok) throw new Error('HTTP ' + r.status); const txt = await r.text(); if (/^\s*</.test(txt)) throw new Error('немає доступу за посиланням'); all = all.concat(parseJournalRows(parseCsv(txt), loc)); }
-    catch (e) { errs.push(`${wName(wh)}: ${e.message || e}`); }
+    // аркуш може зватися «Журнал.Локация4» або «Журнал.Локація4»; якщо аркуша з такою назвою немає, Google віддає перший аркуш — тому перевіряємо, що дні справді знайшлись
+    let got = null, lastErr = null;
+    for (const sh of [`Журнал.Локация${loc}`, `Журнал.Локація${loc}`, `Журнал Локация${loc}`, `Журнал Локація${loc}`]) {
+      try { const r = await fetch(gvizUrl(link, sh)); if (!r.ok) throw new Error('HTTP ' + r.status); const txt = await r.text(); if (/^\s*</.test(txt)) throw new Error('немає доступу за посиланням'); const days = parseJournalRows(parseCsv(txt), loc); if (days.length) { got = days; break; } }
+      catch (e) { lastErr = e; }
+    }
+    if (got) { all = all.concat(got); S.jrInfo = { ...(S.jrInfo || {}), [wh]: { at: nowISO(), days: got.length, last: got[got.length - 1].data.work_date } }; }
+    else { const msg = lastErr ? (lastErr.message || String(lastErr)) : `не знайдено аркуш «Журнал.Локация${loc}» або в ньому немає змін з ${fmtD(PROD_START)}`; errs.push(`${wName(wh)}: ${msg}`); S.jrInfo = { ...(S.jrInfo || {}), [wh]: { at: nowISO(), err: msg } }; }
   }
   try { const ch = all.length ? await saveJournalDays(all) : 0; const made = await draftsFromJournal(); S.lastSync = nowISO(); if (manual) toast(`Журнали синхронізовано. Оновлено днів: ${ch}, нових чернеток: ${made}.${errs.length ? ' Помилки: ' + errs.join('; ') : ''}`, !!errs.length); else if (errs.length) console.warn('Журнали: ' + errs.join('; ')); render(); }
   catch (e) { if (manual) toast(errMsg(e), true); else console.warn('journals', e); }
@@ -1479,8 +1489,23 @@ const resShort = r => Object.values(resCover()[r.id] || {}).some(x => x.cover < 
 function resOf(wh) { const m = {}; for (const r of activeRes()) if (!wh || r.wh === wh) for (const item of Object.keys(resLeft().get(r.id) || {})) m[item] = (m[item] || 0) + resQty(r, item); return m; }
 function partyList() { const s = new Set(S.cat.parties || []); for (const d of S.docs) if (d.party) s.add(d.party); for (const o of S.orders) if (o.customer) s.add(o.customer); return [...s].sort((a, b) => a.localeCompare(b, 'uk')); }
 
+// стан взаємодії: натиснута кнопка миші або відкритий список / поле вводу
+document.addEventListener('pointerdown', () => { S._ptr = Date.now(); }, true);
+for (const ev of ['click', 'change', 'input', 'keydown', 'submit']) document.addEventListener(ev, () => { S._ua = Date.now(); }, true);
+document.addEventListener('pointerup', () => setTimeout(() => { S._ptr = 0; uiFlush(); }, 120), true);
+document.addEventListener('focusout', () => setTimeout(uiFlush, 250), true);
+function uiUserNow() { return Date.now() - (S._ua || 0) < 60; }
+function uiBusy(sel) {
+  if (S._ptr && Date.now() - S._ptr < 1500) return true;
+  const a = document.activeElement; if (!a || !a.closest || !a.closest(sel)) return false;
+  return a.tagName === 'SELECT' || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(a.type));
+}
+function uiFlush() { if (S._pendR && !uiBusy('#view')) render(); if (S._pendD && !uiBusy('#drawerHost')) { S._pendD = false; renderDrawer(); } }
+setInterval(uiFlush, 3000);
+// фонове оновлення картки документа: не чіпаємо її, поки людина в ній щось вибирає
+function bgDrawer() { if (!S.ed) return; if (uiBusy('#drawerHost')) { S._pendD = true; return; } renderDrawer(); }
 function renderDrawer() {
-  const E = S.ed; if (!E) return; const d = E.d; const t = TYPES[d.type]; const ro = !editable(d);
+  const E = S.ed; if (!E) return; S._pendD = false; const d = E.d; const t = TYPES[d.type]; const ro = !editable(d);
   document.body.style.overflow = 'hidden';
   const fid = document.activeElement?.closest?.('.drawer') ? document.activeElement.id : null; const sc = $('.dr-body')?.scrollTop || 0;
   const dis = ro ? 'disabled' : '';
@@ -1638,7 +1663,9 @@ function prodFor(wh, date) { const w = whsById()[wh]; return S.prod.find(p => (p
 function defaultItemForFmt(fmt) { const it = allItems().find(i => i.kind === 'product' && i.fmt === fmt && i.color === 'чорний'); return it?.id || allItems().find(i => i.kind === 'product' && i.fmt === fmt)?.id || ''; }
 function pullProd(d, silent) {
   const p = prodFor(d.wh, d.work_date);
-  if (!p) { if (!silent) { const other = journalDateFor(d.wh); toast(`У журналі ${wName(d.wh)} за ${fmtD(d.work_date)} записів немає${other ? ` — є дані за ${fmtD(other)}, оберіть цю дату` : ' — внесіть вручну'}`, true); } return; }
+  if (!p) { if (!silent) { const other = journalDateFor(d.wh), link = (S.cat?.journals || {})[d.wh], inf = (S.jrInfo || {})[d.wh];
+    const why = !link ? ' — для цього складу не вставлено посилання на журнал (Довідники і доступ → Склади)' : inf?.err ? ` — журнал не прочитано: ${inf.err}` : inf?.last ? ` — останній день, який прочитано з журналу: ${fmtD(inf.last)}. Натисніть «Оновити з Google» і спробуйте ще раз` : ' — журнал ще не прочитано, натисніть «Оновити з Google»';
+    toast(`У журналі ${wName(d.wh)} за ${fmtD(d.work_date)} записів немає${other ? ` — є дані за ${fmtD(other)}, оберіть цю дату` : why}`, true); } return; }
   d.prod_ref = p.id; d.from_journal = true;
   const itemFor = f => { const ex = allItems().find(i => i.kind === 'product' && i.name.toLowerCase() === String(f).toLowerCase()); return ex ? ex.id : defaultItemForFmt(String(f).split(/\s+/).slice(0, 2).join(' ')); };
   d.lines = p.rows.filter(r => num(r.packed ?? r.pcs) > 0).map(r => ({item:itemFor(r.fmt), qty:r.packed ?? r.pcs, note:`журнал: ${r.packed != null ? 'запаковано' : 'намотано'}${r.day != null ? `, день ${fmtN(r.day)} / ніч ${fmtN(r.night)}` : ''}${/вторич/i.test(r.fmt) ? ' · ' + r.fmt : ''}`}));
@@ -2121,7 +2148,7 @@ function exportHistory() {
 function setConn(ok, text) { const c = $('#conn'); c.classList.toggle('live', ok); $('#connText').textContent = text; }
 function onDocsChanged() {
   S.eng = null;
-  if (S.ed && S.ed.id) { const fresh = S.docs.find(d => d.id === S.ed.id); if (fresh && JSON.stringify(S.ed.orig) === JSON.stringify(S.ed.d) && JSON.stringify(fresh) !== JSON.stringify(S.ed.orig)) { S.ed.d = clone(fresh); S.ed.orig = clone(fresh); renderDrawer(); } }
+  if (S.ed && S.ed.id) { const fresh = S.docs.find(d => d.id === S.ed.id); if (fresh && JSON.stringify(S.ed.orig) === JSON.stringify(S.ed.d) && JSON.stringify(fresh) !== JSON.stringify(S.ed.orig)) { S.ed.d = clone(fresh); S.ed.orig = clone(fresh); bgDrawer(); } }
   render();
 }
 window.addEventListener('error', e => console.warn('Помилка на сторінці:', e.message || e.error));
@@ -2262,9 +2289,9 @@ async function startApp(session) {
   SB.channel('rt-profiles').on('postgres_changes', {event:'*', schema:'public', table:'sklad_profiles'}, () => loadProfiles()).subscribe();
   const db = S.db;
   const err = e => { setConn(false, 'Зв’язок з базою втрачено'); toast(errMsg(e), true); };
-  db.doc('meta/catalog').onSnapshot(s => { S.cat = s.exists ? s.data() : null; indexCat(); S.loaded.cat = true; S.eng = null; setConn(true, 'Синхронізовано'); render(); if (S.ed) renderDrawer(); }, err);
+  db.doc('meta/catalog').onSnapshot(s => { S.cat = s.exists ? s.data() : null; indexCat(); S.loaded.cat = true; S.eng = null; setConn(true, 'Синхронізовано'); render(); bgDrawer(); }, err);
   db.collection('buy').onSnapshot(s => { S.buy = {}; for (const d of s.docs) S.buy[d.id] = d.data(); render(); }, () => {});
-  db.collection('xitems').onSnapshot(s => { S.xitems = s.docs.map(d => ({id:d.id, ...d.data()})); indexCat(); S.eng = null; render(); if (S.ed) renderDrawer(); }, err);
+  db.collection('xitems').onSnapshot(s => { S.xitems = s.docs.map(d => ({id:d.id, ...d.data()})); indexCat(); S.eng = null; render(); bgDrawer(); }, err);
   db.collection('docs').orderBy('date', 'desc').onSnapshot(s => { S.docs = s.docs.map(d => ({id:d.id, ...d.data()})); S.loaded.docs = true; onDocsChanged(); tryOpenLinked(); }, err);
   db.collection('orders').onSnapshot(s => { S.orders = s.docs.map(d => ({id:d.id, ...d.data()})); render(); }, err);
   db.collection('prod').orderBy('date', 'desc').onSnapshot(s => { S.prod = s.docs.map(d => ({id:d.id, ...d.data()})); render(); clearTimeout(S._jt); S._jt = setTimeout(autoDrafts, 3000); }, err);
