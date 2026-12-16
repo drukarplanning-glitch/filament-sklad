@@ -159,7 +159,7 @@ tbody tr.click{cursor:pointer}
 tbody tr.click:hover td{background:color-mix(in srgb,var(--surface-2) 70%,transparent)}
 tr.grp td{background:var(--surface-2);font-weight:700;font-family:var(--f-display);font-size:12.5px;color:var(--ink-2)}
 tfoot td{background:var(--surface-2);font-weight:700;border-top:1px solid var(--line-2)}
-.pos{color:var(--ok)} .neg{color:var(--bad)} .zero{color:var(--muted)}
+.pos{color:var(--ok)} .neg{color:var(--bad)} tr.warnrow td{background:color-mix(in srgb, var(--bad) 6%, transparent)} .zero{color:var(--muted)}
 .cell-warn{color:var(--warn);font-weight:600}tr.row-bad td{background:rgba(200,60,60,.07)}.cell-bad{color:var(--bad);font-weight:600}
 .prog{height:5px;border-radius:3px;background:var(--surface-3);overflow:hidden;min-width:90px}
 .prog i{display:block;height:100%;background:var(--accent)}
@@ -272,6 +272,7 @@ tfoot td{background:var(--surface-2);font-weight:700;border-top:1px solid var(--
     <div class="nav-grp">Аналіз</div>
     <a href="#reserves" data-r="reserves"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Резерви</span><span class="cnt" hidden></span></a>
     <a href="#prodstat" data-r="prodstat"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="12" width="3" height="6" rx=".5"/><rect x="10.5" y="6" width="3" height="12" rx=".5"/><rect x="15.5" y="9" width="3" height="9" rx=".5"/></svg><span>Аналітика випуску</span></a>
+    <a href="#nfcheck" data-r="nfcheck" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg><span>Звірка НФ і браку</span></a>
     <a href="#usage" data-r="usage"><svg class="ico" viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-8"/><path d="M15 7h5v5"/></svg><span>Витрата сировини</span></a>
     <a href="#moves" data-r="moves"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h12M13 4l3 3-3 3"/><path d="M20 17H8M11 14l-3 3 3 3"/></svg><span>Рух по позиції</span></a>
     <a href="#reports" data-r="reports"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="11" width="3" height="6" rx=".5"/><rect x="11" y="7" width="3" height="10" rx=".5"/><rect x="16" y="9" width="3" height="8" rx=".5"/></svg><span>Звіти</span></a>
@@ -439,7 +440,7 @@ function collectIds() { const s = new Set(); for (const d of S.docs) { s.add(d.c
 const ADMIN_ROUTES = ['settings'];
 const BUY_ROLES = ['buyer', 'admin', 'ops', 'planner'];
 const canBuy = () => BUY_ROLES.includes(myRole());
-const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'usage', 'moves', 'reports', 'history', 'settings'];
+const ROUTES = ['home', 'stock', 'docs', 'expected', 'transit', 'production', 'orders', 'count', 'buy', 'reserves', 'prodstat', 'nfcheck', 'usage', 'moves', 'reports', 'history', 'settings'];
 function route() { const h = (location.hash || '').slice(1);
   if (h.startsWith('doc-')) { S._openDoc = decodeURIComponent(h.slice(4)); S.route = 'docs'; history.replaceState(null, '', '#docs'); render(); tryOpenLinked(); return; }
   if (h.startsWith('moves-')) { const [item, wh] = decodeURIComponent(h.slice(6)).split('~'); S.mv = {...S.mv, item, wh: wh || '', from: '', to: '', _init: true}; S.route = 'moves'; history.replaceState(null, '', '#moves'); render(); return; }
@@ -457,6 +458,7 @@ function render() {
   renderMe(); badges();
   for (const r of ADMIN_ROUTES) { const a = document.querySelector(`#tabs a[data-r="${r}"]`); if (a) a.hidden = !isAdmin(); }
   { const a = document.querySelector('#tabs a[data-r="buy"]'); if (a) a.hidden = !canBuy(); }
+  { const a = document.querySelector('#tabs a[data-r="nfcheck"]'); if (a) a.hidden = !canNf(); }
   if (S.route === 'buy' && S.profilesLoaded && !canBuy()) { S.route = 'home'; if (location.hash) history.replaceState(null, '', location.pathname); }
   if (ADMIN_ROUTES.includes(S.route) && !isAdmin()) { S.route = 'home'; if (location.hash) history.replaceState(null, '', location.pathname); }
   const v = $('#view');
@@ -464,7 +466,7 @@ function render() {
   if (S.profilesLoaded && myRole() === 'new') { S._lastV = null; v.innerHTML = `<div class="empty"><b>Акаунт очікує підтвердження</b><span>Адміністратор має призначити вам роль у «Довідники і доступ». Після цього сторінка відкриється сама.</span>${myFio() ? '' : `<div class="frow" style="justify-content:center;margin-top:12px"><input id="myfio" placeholder="Ваше ПІБ" style="min-width:240px"><button class="primary" data-act="saveFio">Зберегти ПІБ</button></div>`}</div>`; return; }
   if (!S.loaded.cat || !S.loaded.docs) { S._lastV = null; v.innerHTML = `<div class="empty"><b>Завантаження складу…</b><span>Документи, залишки та історія підтягуються з бази.</span></div>`; return; }
   if (!S.cat) { S._lastV = null; v.innerHTML = `<div class="empty"><b>Довідники ще не заповнені</b><span>Запустіть у Supabase файл 02_data.sql — він заповнить каталог, склади й історію.</span></div>`; return; }
-  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, usage:vUsage, moves:vMoves, reports:vReports, history:vHistory, settings:vSettings}[S.route];
+  const fn = {home:vHome, stock:vStock, docs:vDocs, expected:vExpected, transit:vTransit, production:vProduction, orders:vOrders, count:vCount, buy:vBuy, reserves:vReserves, prodstat:vProdStat, nfcheck:vNfCheck, usage:vUsage, moves:vMoves, reports:vReports, history:vHistory, settings:vSettings}[S.route];
   const html = fn();
   if (html !== S._lastV || v.dataset.r !== S.route) { v.innerHTML = html; v.dataset.r = S.route; S._lastV = html; }
   resolveNames(collectIds());
@@ -1093,6 +1095,75 @@ function prodStatData() {
   const have = list.filter(x => x.has); const tot = have.reduce((a, x) => ({kg:a.kg + x.kg, pcs:a.pcs + x.pcs, nf:a.nf + x.nf, brak:a.brak + x.brak, nfp:a.nfp + x.nfp}), {kg:0, pcs:0, nf:0, brak:0, nfp:0});
   return {f, locs, list, have, tot, prods};
 }
+// ===== Звірка НФ і браку: журнал локації проти проведених випусків, правки після проведення =====
+const NF_ROLES = ['admin', 'ops', 'planner', 'wh_head', 'security'];
+const canNf = () => NF_ROLES.includes(myRole());
+function nfNum(v) { const x = num(String(v ?? '').replace(',', '.').replace(/[^\d.\-]/g, '')); return x == null ? null : x; }
+function nfDT(v) { const s = String(v || '').trim(); let m;
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/))) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})[ ,]+(\d{1,2}):(\d{2})(?::(\d{2}))?/))) return new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0));
+  return null; }
+function nfDay(v) { const s = String(v || '').trim(); let m; if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return m[0]; if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/))) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`; return null; }
+// «📋 Журнал змін» з таблиці кожної локації: лише НФ і брак
+async function nfLoadLogs() {
+  const J = S.cat?.journals || {}; S.nfLog = { busy: true, at: null, err: [], rows: {} }; render();
+  for (const [wh, link] of Object.entries(J)) { if (!link) continue;
+    try { const r = await fetch(gvizUrl(link, '📋 Журнал змін')); if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); if (/^\s*</.test(t)) throw new Error('немає доступу');
+      const rows = parseCsv(t); const hi = rows.findIndex(x => (x || []).some(v => /^коли$/i.test(String(v || '').trim()))); if (hi < 0) throw new Error('немає аркуша «📋 Журнал змін»');
+      const H = rows[hi].map(v => String(v || '').trim().toLowerCase()), c = re => H.findIndex(h => re.test(h));
+      const C = { at: c(/^коли/), who: c(/^хто \(google/), who2: c(/^хто ймовірно/), src: c(/^джерело/), row: c(/^рядок/), date: c(/^дата зміни/), shift: c(/^зміна$/), line: c(/^лінія/), field: c(/^поле/), from: c(/^було/), to: c(/^стало/) };
+      const out = [];
+      for (const x of rows.slice(hi + 1)) { const f = String(x[C.field] || '').trim(); const k = /^нф/i.test(f) ? 'nf' : /^брак|^відхід/i.test(f) ? 'brak' : null; if (!k) continue;
+        const at = nfDT(x[C.at]); if (!at) continue; const a = nfNum(x[C.from]) || 0, b = nfNum(x[C.to]) || 0;
+        out.push({ k, at: at.toISOString(), who: String(x[C.who] || x[C.who2] || '').replace(/^~\s*/, '').trim(), src: String(x[C.src] || ''), row: x[C.row], date: nfDay(x[C.date]), shift: String(x[C.shift] || ''), line: String(x[C.line] || ''), from: a, to: b }); }
+      S.nfLog.rows[wh] = out; }
+    catch (e) { S.nfLog.err.push(`${wName(wh)}: ${e.message || e}`); } }
+  S.nfLog.busy = false; S.nfLog.at = new Date(); render();
+}
+function nfData() {
+  const docs = S.docs.filter(d => d.type === 'production' && d.status === 'posted' && d.work_date);
+  const firstWo = {}; for (const d of docs) if ((num(d.nf_kg) || 0) + (num(d.brak_kg) || 0) > 0) { if (!firstWo[d.wh] || d.work_date < firstWo[d.wh]) firstWo[d.wh] = d.work_date; }
+  const out = [];
+  for (const d of docs) { if (!firstWo[d.wh] || d.work_date < firstWo[d.wh]) continue;
+    const p = prodFor(d.wh, d.work_date), sum = k => p ? Math.round(p.rows.reduce((s, r) => s + (num(r[k]) || 0), 0) * 10) / 10 : null;
+    const jNf = sum('nf'), jBr = sum('waste'), sNf = num(d.nf_kg) || 0, sBr = num(d.brak_kg) || 0;
+    const posts = (d.hist || []).filter(h => ['post', 'send'].includes(h.act)), first = posts[0]?.at || d.posted_at || null;
+    // правки НФ/браку в самому документі після першого проведення
+    const docEd = []; for (const h of d.hist || []) { if (!first || h.at <= first) continue; for (const ch of h.changes || []) if (/^(НФ, кг|Брак, кг):/.test(ch)) docEd.push({ at: h.at, by: h.by, text: ch }); if (h.act === 'unpost') docEd.push({ at: h.at, by: h.by, text: 'проведення скасовано (потім проведено знову)' }); }
+    // журнал локації: НФ/брак збільшили після проведення документа
+    const jEd = first ? ((S.nfLog?.rows || {})[d.wh] || []).filter(x => x.date === d.work_date && x.to > x.from + 0.05 && x.at > first) : [];
+    const dNf = jNf == null ? 0 : jNf - sNf, dBr = jBr == null ? 0 : jBr - sBr;
+    const more = dNf >= 0.5 || dBr >= 0.5, issue = more || docEd.length || jEd.length;
+    out.push({ d, wh: d.wh, wd: d.work_date, jNf, jBr, sNf, sBr, dNf, dBr, more, docEd, jEd, issue, first });
+  }
+  return out.sort((a, b) => b.wd.localeCompare(a.wd) || wName(a.wh).localeCompare(wName(b.wh)));
+}
+function vNfCheck() {
+  if (!canNf()) return head('Звірка НФ і браку', 'Недоступно для вашої ролі.');
+  const f = S.nfF ||= { all: false, wh: '' }, L = S.nfLog;
+  const all = nfData().filter(r => !f.wh || r.wh === f.wh), rows = f.all ? all : all.filter(r => r.issue);
+  const T = all.reduce((t, r) => { t.jNf += r.jNf || 0; t.sNf += r.sNf; t.jBr += r.jBr || 0; t.sBr += r.sBr; if (r.dNf > 0) t.xNf += r.dNf; if (r.dBr > 0) t.xBr += r.dBr; return t; }, { jNf: 0, sNf: 0, jBr: 0, sBr: 0, xNf: 0, xBr: 0 });
+  const kpi = (l, v, dd) => `<div class="kpi"><span class="lbl">${l}</span><span class="v">${v}</span>${dd ? `<span class="d">${dd}</span>` : ''}</div>`;
+  const whs = [...new Set(nfData().map(r => r.wh))];
+  const who = id => { try { return uName(id) || id || ''; } catch (e) { return id || ''; } };
+  const tr = rows.map(r => `<tr${r.issue ? ' class="warnrow"' : ''}><td>${fmtD(r.wd)}</td><td>${esc(wName(r.wh))}</td><td><a href="#doc-${r.d.id}">${esc(r.d.no || '')}</a></td>
+    <td class="num">${r.jNf == null ? '—' : fmtN(r.jNf)}</td><td class="num">${fmtN(r.sNf)}</td><td class="num${r.dNf >= 0.5 ? ' neg' : ''}">${r.jNf == null ? '' : (r.dNf > 0 ? '+' : '') + fmtN(Math.round(r.dNf * 10) / 10)}</td>
+    <td class="num">${r.jBr == null ? '—' : fmtN(r.jBr)}</td><td class="num">${fmtN(r.sBr)}</td><td class="num${r.dBr >= 0.5 ? ' neg' : ''}">${r.jBr == null ? '' : (r.dBr > 0 ? '+' : '') + fmtN(Math.round(r.dBr * 10) / 10)}</td>
+    <td class="wrap" style="font-size:12px">${[...r.docEd.map(x => `🧾 ${fmtDT(x.at)} ${esc(who(x.by))}: ${esc(x.text)}`), ...r.jEd.map(x => `📒 ${fmtDT(x.at)}${x.row ? ' · рядок ' + esc(x.row) : ''} ${esc(x.line)} ${esc(x.shift)}: ${x.k === 'nf' ? 'НФ' : 'брак'} ${fmtN(x.from)} → <b>${fmtN(x.to)}</b>${x.who ? ' · ' + esc(x.who) : ''}`), r.jNf == null ? 'у журналі немає цього дня' : ''].filter(Boolean).join('<br>')}</td></tr>`).join('');
+  return head('Звірка НФ і браку', 'Для кожного проведеного випуску з дня, коли на локації почали списувати НФ і брак: скільки НФ і браку в журналі зараз, скільки списано документом, і чи змінювали їх після проведення — у документі (🧾) або в журналі в бік збільшення (📒).',
+    `<button data-act="nfLogs">${L?.busy ? 'Читаю журнали змін…' : 'Підтягнути журнали змін'}</button><button data-act="nfExport">Excel</button>`)
+   + `<section class="kpis">${kpi('НФ у журналі / списано', `${fmtN(Math.round(T.jNf))} / ${fmtN(Math.round(T.sNf))} кг`, T.xNf ? `у журналі більше на ${fmtN(Math.round(T.xNf * 10) / 10)} кг` : '')}${kpi('Брак у журналі / списано', `${fmtN(Math.round(T.jBr))} / ${fmtN(Math.round(T.sBr))} кг`, T.xBr ? `у журналі більше на ${fmtN(Math.round(T.xBr * 10) / 10)} кг` : '')}${kpi('Днів з розбіжністю', fmtN(all.filter(r => r.issue).length), `з ${fmtN(all.length)} перевірених`)}</section>`
+   + `<div class="frow"><label>Склад<select data-nf="wh"><option value="">Усі локації</option>${whs.map(w => `<option value="${w}"${f.wh === w ? ' selected' : ''}>${esc(wName(w))}</option>`).join('')}</select></label><label class="chk"><input type="checkbox" data-nf="all"${f.all ? ' checked' : ''}> показати всі дні, не лише розбіжності</label>
+     <span class="note">${L?.at ? `Журнали змін прочитано ${fmtDT(L.at.toISOString())}.` : 'Журнали змін ще не прочитано — натисніть «Підтягнути журнали змін», щоб побачити збільшення НФ і браку в журналі після проведення.'}${L?.err?.length ? ' Не прочитано: ' + esc(L.err.join('; ')) : ''}</span></div>`
+   + `<div class="tbl-wrap"><table><thead><tr><th>Виробіток</th><th>Локація</th><th>Документ</th><th class="num">НФ журнал</th><th class="num">НФ списано</th><th class="num">Δ</th><th class="num">Брак журнал</th><th class="num">Брак списано</th><th class="num">Δ</th><th>Зміни після проведення</th></tr></thead><tbody>${tr || '<tr><td colspan="10" class="muted">Розбіжностей немає.</td></tr>'}</tbody></table></div>`;
+}
+function nfExport() {
+  const who = id => { try { return uName(id) || id || ''; } catch (e) { return id || ''; } };
+  const R = [['Звірка НФ і браку', '', today()], [], ['Виробіток', 'Локація', 'Документ', 'НФ журнал, кг', 'НФ списано, кг', 'Δ НФ', 'Брак журнал, кг', 'Брак списано, кг', 'Δ брак', 'Проблема', 'Зміни після проведення']];
+  for (const r of nfData()) R.push([fmtD(r.wd), wName(r.wh), r.d.no || '', r.jNf ?? '', r.sNf, r.jNf == null ? '' : Math.round(r.dNf * 10) / 10, r.jBr ?? '', r.sBr, r.jBr == null ? '' : Math.round(r.dBr * 10) / 10, r.issue ? 'так' : '',
+    [...r.docEd.map(x => `документ ${fmtDT(x.at)} ${who(x.by)}: ${x.text}`), ...r.jEd.map(x => `журнал ${fmtDT(x.at)} рядок ${x.row || ''} ${x.line} ${x.shift}: ${x.k === 'nf' ? 'НФ' : 'брак'} ${x.from} → ${x.to} ${x.who}`)].join('; ')]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, sheet(R, [11, 16, 10, 12, 12, 8, 12, 12, 8, 9, 80]), 'НФ і брак'); saveXlsx(wb, `Звірка_НФ_брак_${today()}.xlsx`);
+}
 function vProdStat() {
   const {f, locs, list, have, tot, prods} = prodStatData(); const max = Math.max(1, ...list.map(x => x.kg));
   const lossP = tot.kg ? (tot.nf + tot.brak) / tot.kg * 100 : null;
@@ -1447,7 +1518,15 @@ function countLines(wh, prev) {
 function openDoc(id) { const d = S.docs.find(x => x.id === id); if (!d) return; S.ed = {id, isNew:false, d:clone(d), orig:clone(d), confirm:null, uploading:false}; renderDrawer(); }
 function openNew(type, o) { if (!canType(type)) { toast('Ваша роль не дозволяє створювати «' + TYPES[type].name + '»', true); return; } S.ed = {id:null, isNew:true, d:blankDoc(type, o), orig:null, confirm:null}; if (type === 'production' && !(o?.lines?.length)) { S.ed.d.lines = [{item:'p_petg30_black', qty:null}]; pullProd(S.ed.d, true); } if (type === 'production') calcWo(S.ed.d); renderDrawer(); }
 function closeDrawer() { S.ed = null; $('#drawerHost').innerHTML = ''; document.body.style.overflow = ''; }
-function editable(d) { if (S.canWrite === false || !canType(d.type)) return false; if (myWh() && d.wh && d.wh !== myWh() && d.wh_to !== myWh()) return false; return !['cancelled', 'done', 'received'].includes(d.status); }
+// проведені документи старші за 3 доби змінює лише адміністратор (чернетки, резерви, очікувані й переміщення в дорозі — без обмежень)
+const LOCK_DAYS = 3;
+function lockedOld(d) {
+  if (!d || !['posted', 'done'].includes(d.status) || ['reserve', 'expected'].includes(d.type)) return false;
+  const at = d.received_at || d.posted_at || (d.date ? d.date + 'T23:59:59' : null); if (!at) return false;
+  return Date.now() - new Date(at).getTime() > LOCK_DAYS * 864e5;
+}
+const lockBlocks = d => lockedOld(d) && myRole() !== 'admin';
+function editable(d) { if (S.canWrite === false || !canType(d.type)) return false; if (lockBlocks(d)) return false; if (myWh() && d.wh && d.wh !== myWh() && d.wh_to !== myWh()) return false; return !['cancelled', 'done', 'received'].includes(d.status); }
 
 function itemOptions(sel, kinds, allowNew) {
   const it = allItems().filter(i => (i.active !== false || i.id === sel) && (!kinds || kinds.includes(i.kind))).sort((a, b) => a.sort - b.sort);
@@ -1639,8 +1718,10 @@ function renderDrawer() {
       A.push(`<button data-act="unpost">Скасувати проведення</button><button class="primary" data-act="save">Зберегти зміни</button>`);
     }
   }
-  const canCancel = !E.isNew && S.canWrite !== false && canType(d.type) && d.status !== 'cancelled';
+  const canCancel = !E.isNew && S.canWrite !== false && canType(d.type) && d.status !== 'cancelled' && !lockBlocks(d);
   const canRestore = !E.isNew && S.canWrite !== false && canType(d.type) && d.status === 'cancelled';
+  if (lockBlocks(d)) A.unshift(`<span class="note">Документ проведено понад ${LOCK_DAYS} доби тому — змінювати його може лише адміністратор.</span>`);
+  else if (lockedOld(d)) A.unshift(`<span class="note">Проведено понад ${LOCK_DAYS} доби тому: інші вже не можуть змінити цей документ, ви — можете.</span>`);
   const confirm = E.confirm ? `<div class="confirm"><span>${esc(E.confirm.msg)}</span><button class="primary" data-act="confirmYes">${esc(E.confirm.yes)}</button><button class="ghost" data-act="confirmNo">Ні</button></div>` : '';
   $('#drawerHost').innerHTML = `<div class="scrim" data-act="close"></div><section class="drawer" role="dialog" aria-label="${esc(t.name)}">
     <div class="dr-head">${typeChip(d.type)}<h2>${esc(t.name)} № ${esc(d.no)}</h2>${statusPill(d)}<div class="right">${E.isNew ? '' : `<span class="note">створив ${who(d.created_by)} ${fmtDT(d.created_at)}</span>`}<button class="ghost" data-act="close" aria-label="Закрити">✕</button></div></div>
@@ -1960,6 +2041,8 @@ document.addEventListener('click', async ev => {
     case 'exportReport': exportReport(); break;
     case 'exportStock': exportStock(); break;
     case 'exportMoves': exportMoves(); break;
+    case 'nfLogs': if (!S.nfLog?.busy) nfLoadLogs(); break;
+    case 'nfExport': nfExport(); break;
     case 'mvItem': ev.preventDefault(); S.mv.item = el.dataset.id; if (el.dataset.wh != null) S.mv.wh = el.dataset.wh; location.hash = 'moves'; break;
     case 'mvPeriod': { const [a, b] = el.dataset.p === 'all' ? ['', ''] : periodOf(el.dataset.p); S.mv.from = a; S.mv.to = b; render(); break; }
     case 'exportHistory': exportHistory(); break;
@@ -1981,6 +2064,7 @@ document.addEventListener('input', ev => {
   if (el.dataset.hf === 'q') { S.hf.q = el.value; clearTimeout(S._qt); S._qt = setTimeout(() => { render(); const i = $('#hf_q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); }
 });
 document.addEventListener('change', async ev => {
+  { const el = ev.target; if (el.dataset && el.dataset.nf) { S.nfF ||= { all: false, wh: '' }; if (el.dataset.nf === 'all') S.nfF.all = el.checked; else S.nfF.wh = el.value; render(); return; } }
   const el = ev.target; const E = S.ed;
   if (el.id === 'jfile') { const fs = [...el.files]; el.value = ''; if (fs.length) await importJournalFiles(fs); return; }
   if (el.dataset.buy) { const id = el.dataset.buy, k = el.dataset.k; const cur = S.buy[id] || {}; const v = ['party', 'wh'].includes(k) ? el.value.trim() : num(el.value); if ((cur[k] ?? null) === (v === '' ? null : v)) return;
