@@ -327,7 +327,7 @@ const SKU_PFX = {granule:'GR', additive:'BR', packaging:'UP', product:'GP', defe
 const FIO = {receipt:[['fio_from', 'Здав (ПІБ / водій)'], ['fio_recv', 'Прийняв (ПІБ)']], shipment:[['fio_out', 'Відпустив (ПІБ)'], ['fio_recv', 'Отримав (ПІБ / водій)']], transfer:[['fio_out', 'Відправив (ПІБ)'], ['fio_recv', 'Прийняв (ПІБ)']], production:[['fio_out', 'Здав (ПІБ)']], writeoff:[['fio_resp', 'Відповідальний (ПІБ)']], count:[['fio_resp', 'Відповідальний (ПІБ)'], ['fio_comm', 'Комісія (ПІБ)']], convert:[['fio_resp', 'Відповідальний (ПІБ)']], reserve:[['fio_resp', 'Хто зарезервував (ПІБ)']], expected:[]};
 const OWN_FIO = {receipt:'fio_recv', shipment:'fio_out', transfer:'fio_out', production:'fio_out', writeoff:'fio_resp', count:'fio_resp', convert:'fio_resp', reserve:'fio_resp'};
 const PROD_START = '2026-10-27';
-const ROLES = {admin:'Адміністратор', ops:'Операційний директор', planner:'Менеджер з планування', wh_head:'Керівник складу', loc_head:'Керівник локації', buyer:'Менеджер з закупівель', sales:'Менеджер з продажу', commercial:'Комерційний директор', view:'Лише перегляд', new:'Очікує підтвердження'};
+const ROLES = {admin:'Адміністратор', ops:'Операційний директор', planner:'Менеджер з планування', wh_head:'Керівник складу', loc_head:'Керівник локації', buyer:'Менеджер з закупівель', sales:'Менеджер з продажу', commercial:'Комерційний директор', view:'Лише перегляд', security:'Економічна безпека', new:'Очікує підтвердження'};
 const ADMIN_ROLES = ['admin', 'ops', 'planner'];
 const ROLE_TYPES = {admin:Object.keys(TYPES), ops:Object.keys(TYPES), planner:Object.keys(TYPES), wh_head:Object.keys(TYPES).filter(t => t !== 'expected'), loc_head:['production','count','transfer','writeoff','receipt','convert','reserve'], buyer:['receipt','expected'], sales:['shipment','reserve'], commercial:['shipment','reserve'], view:[], new:[]};
 const ACTS = {create:'Створив', edit:'Змінив', post:'Провів', unpost:'Скасував проведення', cancel:'Скасував', send:'Відправив', receive:'Прийняв', attach:'Прикріпив файл', detach:'Відкріпив файл', import:'Імпорт', restore:'Відновив'};
@@ -2210,7 +2210,7 @@ async function loadProfiles() {
   if (error) return;
   const em = {}; const r2 = await SB.from('sklad_emails').select('id,email'); for (const e of (r2.data || [])) em[e.id] = e.email;
   S.profilesLoaded = true; S.members = {}; for (const p of data) S.members[p.id] = {fio:p.fio || '', role:p.role, wh:p.wh || '', email:em[p.id] || '', first_seen:p.created_at};
-  S.roles = S.members; S.isOwner = isAdmin(); S.canWrite = !['view', 'new'].includes(myRole());
+  S.roles = S.members; S.isOwner = isAdmin(); S.canWrite = !['view', 'security', 'new'].includes(myRole());
   if (S._wasNew && myRole() !== 'new') { location.reload(); return; } S._wasNew = myRole() === 'new';
   render(); if (S.ed) renderDrawer();
 }
